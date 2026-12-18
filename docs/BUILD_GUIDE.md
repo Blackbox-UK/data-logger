@@ -1,6 +1,6 @@
 # Environmental Data Logger — Build Guide
 
-**Firmware version 0.6.5** · generated 2026-12-18 18:16 UTC from repository state.
+**Firmware version 0.6.5** · generated 2026-12-18 18:17 UTC from repository state.
 This document is regenerated on every release by `tools/release.sh`; do not edit by hand.
 Ordering of install steps and service start-up was verified by `tools/check_order.py`
 (OK; install order: install_packages -> create_users -> install_app -> boot_config -> time_services -> usb_automount -> sudoers -> web -> systemd_enable -> network_static -> firewall; service order: envlogger-gpsconf.service -> envlogger-usb.service -> envlogger.service -> envlogger-web.service).

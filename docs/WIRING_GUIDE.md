@@ -1,6 +1,6 @@
 # envlogger MK2 — Wiring Guide
 
-*Firmware 0.6.5 · generated 2026-12-18 18:16 UTC from `config/envlogger.toml`. Regenerated on every release;
+*Firmware 0.6.5 · generated 2026-12-18 18:17 UTC from `config/envlogger.toml`. Regenerated on every release;
 do not edit by hand. Pin numbers are the Pi's physical 40-pin header; GPIO numbers are BCM.*
 
 ## 1. The stack
@@ -109,9 +109,18 @@ No resistor. Test: hold it and `pinctrl get 17` reads `lo`.
 Long leg = anode. Active high.
 
 ### 3.7 OLED 3.12" 256×64, SSD1322, 4-wire SPI (driver in 0.7.0)
-**Set the interface first.** These modules ship as 8080 parallel. Four solder links on the back select the mode:
-4-wire SPI = **R5 closed, R8 closed, R6 open, R7 open** (as shipped: R6 and R8 closed — move the R6 blob to R5).
-Check with a meter before powering; in parallel mode the pins below mean something else.
+**Set the interface first.** Four 0 Ω links (R5–R8, above the FPC connector on the back, board marked
+"M312-25664-16 SPI Ver 1.0") select the mode; the table is printed on the board:
+
+| Mode | Links fitted |
+|---|---|
+| 3SPI | R5 + R7 |
+| **4SPI — required** | **R5 + R8** |
+| 80XX (often as shipped) | R6 + R8 |
+| 68XX | R6 + R7 |
+
+R5/R8 pull the BS bits to 0, R6/R7 to 1. Confirm with a magnifier or meter that exactly R5 and R8 are
+fitted before powering; if R6 is fitted, move it to R5. In a parallel mode the pins below mean something else.
 
 16-pin connector (pin 1 is marked on the board):
 | OLED pin | Label | To |
