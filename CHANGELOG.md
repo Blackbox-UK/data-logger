@@ -8,6 +8,11 @@ Operational change log (deployments, firmware versions, settings used, sticks) b
 
 ## [Unreleased]
 
+## [0.8.2] - 2026-12-18
+### Changed
+- USB screen and LOGGING header text fitted to 256 px (hours-left wording, session line, short
+  time-source labels UNSET/BROWSER).
+
 ## [0.8.1] - 2026-12-18
 ### Added
 - Second GPS screen **SKY**: azimuth/elevation plot (used satellites filled) and per-satellite C/N0

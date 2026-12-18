@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 log = logging.getLogger("envlogger.display")
 SCREENS = ["HOME", "TIME", "GPS", "SKY", "ENV", "MOTION", "USB", "FAULTS", "SYSTEM"]
 AUTO_HOME_S = 30
+SHORT_SRC = {"SYSCLOCK-UNSET": "UNSET", "BROWSER-SET": "BROWSER"}   # time_source labels that fit the header
 
 class Display(threading.Thread):
     W, H = 256, 64
@@ -95,7 +96,7 @@ class Display(threading.Thread):
         if st == "LOGGING" and d.session is not None:
             rc = d.session.row_counts(); el = int(time.time() - d.session.meta["start_unix_ns"] / 1e9)
             peak = getattr(d, "last_peak_g", None)
-            I += [(4, 0, "LOGGING", 14), (90, 0, clock, 14), (178, 1, tsrc[:11], 11),
+            I += [(4, 0, "LOGGING", 14), (90, 0, clock, 14), (186, 1, SHORT_SRC.get(tsrc, tsrc)[:9], 11),
                   (4, 17, f"{d.session.dir.rsplit('/', 1)[-1][-15:]}  {el // 3600:02d}:{el % 3600 // 60:02d}:{el % 60:02d}", 12),
                   (4, 30, f"imu {rc.get('imu', 0):,}  env {rc.get('env', 0)}" + (f"  peak {peak:.1f} g" if peak else ""), 12),
                   (4, 43, ticker[:42] if ticker else "press to stop", 11)]   # bar sits below at y=59
@@ -182,9 +183,9 @@ class Display(threading.Thread):
         y = self._header("USB STICK", I); u = self.d.usb_status(); d = self.d
         if not u["mounted"]: I.append((2, y + 8, "no stick mounted (label ENVLOG, exFAT)", 12)); return
         I += [(2, y, f"{u['used_gb']:.1f} of {u['total_gb']:.1f} GB used   {u['free_gb']:.1f} GB free", 12),
-              (2, y + 14, f"{u['percent']:.0f}% full   ~{u['hours_left']:.0f} h left at current rate" if u["hours_left"] is not None else f"{u['percent']:.0f}% full", 12)]
+              (2, y + 14, f"{u['percent']:.0f}% full   ~{u['hours_left']:.0f} h left at this rate" if u["hours_left"] is not None else f"{u['percent']:.0f}% full", 12)]
         if d.session is not None:
-            rc = d.session.row_counts(); I.append((2, y + 28, f"session: imu {rc.get('imu', 0):,}  env {rc.get('env', 0)}  {u['session_mb']:.0f} MB", 11))
+            rc = d.session.row_counts(); I.append((2, y + 28, f"session {u['session_mb']:.0f} MB   imu {rc.get('imu', 0):,}   env {rc.get('env', 0):,}", 10))
         I.append(("bar", 2, 55, 252, 7, u["percent"] / 100.0))
 
     def s_faults(self, I):

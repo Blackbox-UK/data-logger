@@ -1,6 +1,6 @@
 # Environmental Data Logger — Build Guide
 
-**Firmware version 0.8.1** · generated 2026-12-18 20:29 UTC from repository state.
+**Firmware version 0.8.2** · generated 2026-12-18 20:42 UTC from repository state.
 This document is regenerated on every release by `tools/release.sh`; do not edit by hand.
 Ordering of install steps and service start-up was verified by `tools/check_order.py`
 (OK; install order: install_packages -> display_venv -> create_users -> install_app -> boot_config -> time_services -> usb_automount -> sudoers -> web -> systemd_enable -> network_static -> firewall; service order: envlogger-gpsconf.service -> envlogger-usb.service -> envlogger.service -> envlogger-web.service).
@@ -392,8 +392,7 @@ ODR period relative to each other.
   visible in the web UI, verifiable with `python3 -m envlogger.audit <file> verify`).
 
 ## 7. Changelog (this release)
-## [0.8.1] - 2026-12-18
-### Added
-- Second GPS screen **SKY**: azimuth/elevation plot (used satellites filled) and per-satellite C/N0
-  bars grouped by constellation (G GPS, E Galileo, R GLONASS, C BeiDou, S SBAS, J QZSS), with
-  used/in-view, fix and corrections state. Drawing primitives (ellipse/rect/line) added to the renderer.
+## [0.8.2] - 2026-12-18
+### Changed
+- USB screen and LOGGING header text fitted to 256 px (hours-left wording, session line, short
+  time-source labels UNSET/BROWSER).
