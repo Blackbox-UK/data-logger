@@ -3,7 +3,15 @@
 *Firmware 0.5.19 · Raspberry Pi 3B+ build without GPS · Issue 1, 2026-09-11.*
 *Applies to operators running the logger and to whoever retrieves and processes the data.*
 
-## 0. MK1 or MK2?
+## 0. Where the time comes from
+One rule for every unit: **GPS time when the receiver is locked, otherwise set it from the browser.**
+The yellow light means neither has happened since power-on; green means one has. A unit with the
+GPS HAT goes green on its own outdoors (about a minute); indoors, or on a unit without the HAT, use
+the web page's *Set clock from this browser's time*. Keep writing the start/stop time on the run sheet
+until you have seen the GPS page show `GPS+PPS` for that unit in that location — after that the note is
+a backup.
+
+## 0a. MK1 or MK2?
 **MK2** units have the GPS HAT (antenna lead, SMA on the box). Their clock sets itself from GPS;
 the yellow light means *no GPS lock yet* and clears on its own outdoors. §2 step 5 and §4 step 3 are
 then optional — but keep writing the time down until the GPS page has shown `GPS+PPS` for the unit
@@ -53,7 +61,7 @@ The web page's Status screen shows the same state in words, plus any sensor warn
 4. **Status page**: it should say READY, USB mounted, and list no sensor warnings. If it lists
    one, click *Probe sensors*; if it persists, see §9.
 5. **Set the clock**: first make sure the laptop's own clock is right (Windows → Settings →
-   Time → *Sync now*). Then **Time** page → *Set Pi clock from this laptop's clock*. The light
+   Time → *Sync now*). Then **Time** page → *Set clock from this browser's time*. The light
    turns **green**.
 6. **Calibrate the IMU** (once per unit, or after re-mounting): with the unit still on a level
    surface, Status page → *Calibrate IMU at rest*. This makes a stationary reading exactly 1.00 g
@@ -176,7 +184,7 @@ run sheet. The unit keeps its own audit log of every start, stop and setting cha
 - **Hz** — samples per second.
 - **Session** — one logging run from button-press to button-press; one folder on the stick.
 - **exFAT / ENVLOG** — the stick's format and label; the unit only mounts sticks labelled ENVLOG.
-- **Time source `SYSCLOCK-SET` / `SYSCLOCK-UNSET`** — column in every file: whether the unit's clock had
+- **Time source `BROWSER-SET` / `SYSCLOCK-UNSET`** — column in every file: whether the unit's clock had
   been set from a laptop since power-on (READY) or not (CLOCK NOT SET).
 - **Heartbeat** — the LOGGING light's once-a-second blink; if it stops, so has the logging.
 - **retime.py** — the laptop tool that applies your written times to a session.

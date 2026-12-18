@@ -112,7 +112,7 @@ class Daemon:
 
     def time_ok(self):
         src = self.timemon.status()["source"]
-        return src.startswith("GPS") or src == "SYSCLOCK-SET"
+        return src.startswith("GPS") or src == "BROWSER-SET"
 
     def update_led(self):
         s = self.state
@@ -513,9 +513,13 @@ class Daemon:
             return {"measured_g": round(mean_g, 4), "sd_g": round(sd_g, 4), "n": n, "scale_correction": corr}
         if cmd == "set_clock":
             if self.state == "LOGGING": raise RuntimeError("stop logging before setting the clock")
-            if timesync.chrony_available(): raise RuntimeError("clock is managed by chrony/GPS on this build")
+            if timesync.gps_synced():
+                raise RuntimeError("GPS is disciplining the clock now (source %s); a manual setting would be overridden. "
+                                   "Browser time is for when there is no GPS lock." % self.timemon.status()["source"])
             before = time.time()
             rc, out = priv.set_clock(args["epoch_s"])
+            if rc == 0 and timesync.rtc_present():
+                priv.run("rtc_write")              # keep the HAT's RTC in step so the setting survives a reboot
             if rc == 0:
                 os.makedirs(os.path.dirname(timesync.CLOCK_SET_MARKER), exist_ok=True)
                 with open(timesync.CLOCK_SET_MARKER, "w") as f: f.write(f"{int(args['epoch_s'])} {actor}\n")

@@ -13,7 +13,7 @@ placed on a calendar.
 ## Before deployment (bench, laptop connected)
 1. Check the laptop's clock: Windows → Settings → Time & language → *Sync now*, or compare with
    a reference (GPS watch, phone with network time, speaking clock).
-2. Web UI → **Time & GPS** → **Set Pi clock from this laptop's clock**. The LED changes from yellow to green: `time_source` becomes `SYSCLOCK-SET`.
+2. Web UI → **Time & GPS** → **Set clock from this browser's time**. The LED changes from yellow to green: `time_source` becomes `BROWSER-SET`.
 3. Keep the unit powered from now on if you can. If it is power-cycled before the run, the
    clock reverts to the last saved value and the yellow LED comes back on. This is still fine —
    the run sheet is what matters — but the web step is cheap insurance.
@@ -42,7 +42,7 @@ placed on a calendar.
 - Offset should roughly equal the time the unit was unpowered since the last laptop sync. A
   surprising value means a mis-read note — check before trusting the data.
 - Drift beyond ±100 ppm suggests a wrong note rather than the crystal.
-- `SYSCLOCK-SET` in `time_source` with a small offset = clock was set that day; `SYSCLOCK-UNSET`
+- `BROWSER-SET` in `time_source` with a small offset = clock was set that day; `SYSCLOCK-UNSET`
   = expect a large offset.
 
 ## Run sheet (print and keep with the unit)

@@ -1,6 +1,6 @@
 # Environmental Data Logger — Build Guide
 
-**Firmware version 0.6.0** · generated 2026-12-18 12:29 UTC from repository state.
+**Firmware version 0.6.1** · generated 2026-12-18 17:34 UTC from repository state.
 This document is regenerated on every release by `tools/release.sh`; do not edit by hand.
 Ordering of install steps and service start-up was verified by `tools/check_order.py`
 (OK; install order: install_packages -> create_users -> install_app -> boot_config -> time_services -> usb_automount -> sudoers -> web -> systemd_enable -> network_static -> firewall; service order: envlogger-gpsconf.service -> envlogger-usb.service -> envlogger.service -> envlogger-web.service).
@@ -384,25 +384,12 @@ ODR period relative to each other.
   visible in the web UI, verifiable with `python3 -m envlogger.audit <file> verify`).
 
 ## 7. Changelog (this release)
-## [0.6.0] - 2026-12-18  — MK2
-### Added
-- **GPS profile is the default** (Uputronics GPS/RTC HAT fitted). Position logging on by default.
-- `envlogger-gpsconf.service`: at every boot applies the declared receiver configuration —
-  constellations (default GPS+Galileo+GLONASS+QZSS), **SBAS on** (EGNOS by default via
-  *search all*), navigation rate — saves it to the module's flash and audits the read-back.
-- **GPS page** in the web UI (modelled on the Sentinel GPS page): status strip (receiver, fix,
-  sats used/in view, PPS pulsing, HDOP, corrections state, position), live sky view, per-
-  constellation C/N₀ bars, constellation checkboxes with channel counts, SBAS enable + service
-  selector, receiver module/firmware/SBAS read-back, nav-rate control. All applies go through the
-  daemon, are validated (M8 rules), saved to flash and audited. Live JSON at `/api/gps`.
-- `nmea.log` per session: raw NMEA sentences from gpsd, each prefixed `<unix_ns>\t` (for voyage
-  replay). `gps.csv` gains `fix_quality` (GNSS / DGPS-SBAS / RTK…).
-- `envlogger/ubx.py`: CFG-GNSS / CFG-SBAS / MON-VER read-back and apply; `priv.ubxtool_args()` with a
-  strict token allow-list (only a CFG-SBAS raw payload may be sent).
-- PPS liveness from `/sys/class/pps/pps0/assert`; gpsd DEVICES captured (path, baud).
-- `[display]` config section and SPI0/GPIO5/GPIO6 reserved for the 3.12" SSD1322 OLED (driver 0.6.1).
-- Docs: `GPS_FIRST_BOOT.md` (timings, verify lines, faults), BOM/README/guides for the MK2 stack
-  (Pi → pass-through breakout → HAT), SOP/Quick Start MK1-vs-MK2 notes.
-### Notes
-- Tested here against a simulated gpsd; first hardware run of the gps profile is still to come.
-- NMEA 2000 remains out of scope.
+## [0.6.1] - 2026-12-18
+### Changed
+- One time policy for every build: **GPS time when locked, browser time otherwise.** The Time page
+  always offers *Set clock from this browser's time*; it is disabled (and the daemon refuses) only
+  while chrony reports a GPS lock, since GPS would override it. With the HAT fitted the RTC is
+  written after a manual set so it survives a reboot.
+- `time_source` ladder unified: `GPS+PPS` / `GPS` / `BROWSER-SET` / `RTC` / `SYSCLOCK-UNSET`
+  (`SYSCLOCK-SET` renamed `BROWSER-SET`). Green LED = GPS locked or browser-set this boot.
+- SOP §0 states the rule; docs updated. Display driver moves to 0.7.0.

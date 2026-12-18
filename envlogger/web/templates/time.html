@@ -1,14 +1,14 @@
 {% extends "base.html" %}{% block body %}
 <h2>Time synchronisation</h2>
-{% if not ts.chrony %}
-<div class="card"><h3>No GPS/RTC on this build — Pi system clock</h3>
-<p>Source: <b>{{ ts.source }}</b>. {% if ts.clock_set_this_boot %}The clock was set from a laptop since power-up.{% else %}<span class="err">The clock has NOT been set since power-up</span>: it was restored from the last saved value and is wrong by the time the unit was off.{% endif %}</p>
-<p>Pi time now: <code>{{ ts.system_time }}</code></p>
+<div class="card"><h3>Time source</h3>
+<p>Source now: <b>{{ ts.source }}</b> &middot; system {{ ts.system_time }} &middot; PPS device {{ "yes" if ts.pps_device else "no" }} &middot; RTC {{ "yes" if ts.rtc_device else "no" }}</p>
+{% if ts.gps_synced %}<p><i class="dot ok"></i><b>GPS time</b> is disciplining the clock automatically. The browser-time button is disabled while a GPS lock is held.</p>
+{% elif ts.clock_set_this_boot %}<p><i class="dot ok"></i>Clock was set from a browser since power-up. GPS will take over automatically when it locks.</p>
+{% else %}<p><i class="dot warn"></i><b>No GPS lock yet.</b> {% if ts.rtc_device %}Time is from the HAT's RTC (good to a second or so per fortnight).{% else %}Time was restored from the last saved value and is wrong by the time the unit was off.{% endif %} Wait for a lock outdoors, or set the clock from this browser now.</p>{% endif %}
 <form method="post" action="/time/action" id="setclock"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="set_clock"><input type="hidden" name="epoch_s" id="epoch_s" value="">
-<button class="go">Set Pi clock from this laptop's clock</button></form>
-<p class="muted">Make sure the laptop's own clock is correct (Windows: Settings → Time → Sync now) before pressing. Either way, follow <a href="/docs/sop-time">the time SOP</a>: note the wall-clock time when you press the run button.</p>
+<button class="go" {% if ts.gps_synced %}disabled{% endif %}>Set clock from this browser's time</button></form>
+<p class="muted">Check the laptop's own clock first (Windows: Settings → Time → Sync now). Every setting is audited; with a GPS HAT the RTC is written too. Field procedure: <a href="/docs/sop-time">time SOP</a>.</p>
 <script src="{{ url_for('static', filename='setclock.js') }}"></script></div>
-{% endif %}
 <div class="card"><p>Source: <b>{{ ts.source }}</b> &middot; system {{ ts.system_time }} &middot; PPS device {{ ts.pps_device }} &middot; RTC device {{ ts.rtc_device }}</p>
 <p>RTC (RV-3028): <code>{{ ts.rtc }}</code></p>
 {% if ts.tracking %}<table><tr><th>ref</th><th>stratum</th><th>offset s</th><th>rms s</th><th>freq ppm</th><th>skew ppm</th><th>leap</th></tr>
@@ -17,7 +17,7 @@
 {% if ts.sources %}<h3>chrony sources</h3><table><tr><th>mode</th><th>state</th><th>name</th><th>reach</th><th>last rx</th><th>offset s</th></tr>
 {% for s in ts.sources %}<tr><td>{{ s.mode }}</td><td>{{ s.state }}</td><td>{{ s.name }}</td><td>{{ s.reach }}</td><td>{{ s.last_rx }}</td><td>{{ s.offset_s }}</td></tr>{% endfor %}</table>{% endif %}
 </div>
-{% if ts.chrony %}<h3>Time actions</h3>
+{% if ts.chrony %}<h3>chrony / RTC actions</h3>
 <section class="actions">
 {% for a,l in [("chrony_makestep","Step clock to GPS now"),("chrony_burst","Burst-poll sources"),("rtc_write","Write system time to RTC")] %}
 <form method="post" action="/time/action"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="{{ a }}"><button>{{ l }}</button></form>{% endfor %}

@@ -158,7 +158,7 @@ Each session is a directory `{{ cfg.logging.session_prefix }}_YYYYMMDD_HHMMSSZ/`
 {{ storage_doc }}
 
 Rows carry `unix_ns` (system clock, GPS-disciplined), `mono_ns` (monotonic, immune to clock
-steps) and `time_source` ({% if profile == "gps" %}`GPS+PPS`, `GPS`, `RTC`, `UNSYNC`{% else %}`SYSCLOCK-SET` = operator set the clock this boot, `SYSCLOCK-UNSET` = restored at boot, absolute time wrong — apply the run-sheet time with `tools/retime.py`{% endif %}). To align streams after a clock
+steps) and `time_source` ({% if profile == "gps" %}`GPS+PPS`, `GPS`, `RTC`, `UNSYNC`{% else %}`BROWSER-SET` = operator set the clock this boot, `SYSCLOCK-UNSET` = restored at boot, absolute time wrong — apply the run-sheet time with `tools/retime.py`{% endif %}). To align streams after a clock
 step, use `mono_ns`. IMU sample times are back-dated from the FIFO read time at the configured
 ODR; treat them as accurate to one poll interval ({{ cfg.imu.poll_interval_ms }} ms) in absolute terms and to the
 ODR period relative to each other.

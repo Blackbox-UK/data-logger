@@ -8,6 +8,16 @@ Operational change log (deployments, firmware versions, settings used, sticks) b
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-18
+### Changed
+- One time policy for every build: **GPS time when locked, browser time otherwise.** The Time page
+  always offers *Set clock from this browser's time*; it is disabled (and the daemon refuses) only
+  while chrony reports a GPS lock, since GPS would override it. With the HAT fitted the RTC is
+  written after a manual set so it survives a reboot.
+- `time_source` ladder unified: `GPS+PPS` / `GPS` / `BROWSER-SET` / `RTC` / `SYSCLOCK-UNSET`
+  (`SYSCLOCK-SET` renamed `BROWSER-SET`). Green LED = GPS locked or browser-set this boot.
+- SOP §0 states the rule; docs updated. Display driver moves to 0.7.0.
+
 ## [0.6.0] - 2026-12-18  — MK2
 ### Added
 - **GPS profile is the default** (Uputronics GPS/RTC HAT fitted). Position logging on by default.

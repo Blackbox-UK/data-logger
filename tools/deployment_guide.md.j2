@@ -207,8 +207,8 @@ USB line. Record the stick serial in `docs/DEPLOYMENT_LOG.md`.
      SBAS are applied at every boot from the config; change them here only if a deployment needs it.
    - **Time** page: when source shows `GPS+PPS`, click **Write system time to RTC** once.
      Confirm chrony offset is in the microsecond range.{% else %}:   - First make sure the **laptop's** clock is right (Windows Settings → Time → *Sync now*).
-   - Click **Set Pi clock from this laptop's clock**. The message shows how far the Pi's clock
-     moved; source becomes `SYSCLOCK-SET` and the green LED replaces the yellow one. This is audited.
+   - Click **Set clock from this browser's time**. The message shows how far the Pi's clock
+     moved; source becomes `BROWSER-SET` and the green LED replaces the yellow one. This is audited.
    - Do this again whenever the unit has been powered off before a run. The run-sheet note at
      the RUN button is still mandatory — see `SOP_TIME.md` (also under *Time SOP* in the web UI).{% endif %}
 4. **Settings** — set for this deployment (every change is audited):
