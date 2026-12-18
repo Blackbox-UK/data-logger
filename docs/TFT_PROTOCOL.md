@@ -53,10 +53,12 @@ has to do locale, time or unit arithmetic — it prints what it is given.
 
 ### `hello`
 ```json
-{"t":"hello","who":"envlogger","ver":"0.9.0","proto":1,
- "screens":["HOME","TIME","GPS","SKY","ENV","MOTION","USB","FAULTS","SYSTEM"],"gps":true}
+{"t":"hello","who":"envlogger","ver":"0.9.2","proto":1,
+ "screens":["HOME","TIME","GPS","SKY","ENV","MOTION","USB","FAULTS","SYSTEM"],"gps":true,
+ "power":{"idle_dim_s":300,"sleep_s":60,"sleep_backlight_pct":0,"wake_on_fault":true}}
 ```
-`gps:false` → firmware hides GPS and SKY tabs.
+`gps:false` → firmware hides GPS and SKY tabs. `power` is the panel power policy (§4); the Pi's
+`envlogger.toml` is the single place it is configured.
 
 ### `status`
 ```json
@@ -144,6 +146,7 @@ leave again.
 | `ping` | every 3 s | — |
 | `cmd` | operator confirmed an action | `id` (1…65535, wraps), `cmd` |
 | `screen` | screen changed | `name` — informational only, Pi logs it at debug level |
+| `power` | panel enters/leaves sleep | `mode`: `"low"` or `"full"` — Pi drops to a 0.2 Hz `status` heartbeat (+ `faults` on change) while low, and resends `hello` + a full snapshot on `"full"` |
 
 ### `cmd`
 ```json
@@ -174,8 +177,20 @@ answers every `cmd` with an `ack` carrying the same `id` within 2 s; the firmwar
 * Screens are tabs along the bottom edge; the active one is highlighted. Touch anywhere else is
   ignored unless the screen shows a button.
 * 30 s after the last touch the display returns to HOME unless the operator pressed **PIN**.
-* Backlight dims after `dim_s` (default 300 s) of no touch and no state change; any touch or a
-  state change restores it. Dimmed never means off: the fault banner is always legible.
+* **Power policy** (values from `hello.power`):
+  * Any state: backlight to 30 % after `idle_dim_s` without touch/turn; any input restores it.
+  * **LOGGING: sleep.** After `sleep_s` without input the panel sets the backlight to
+    `sleep_backlight_pct` (0 = off), puts the SSD1963 to sleep (DISPLAY OFF + SLP IN), stops
+    rendering, sends `power:"low"`, and only keeps the link alive (`ping` every 3 s, parse `status`
+    for state changes). Panel draw drops from ~250 mA to roughly 30 mA. The logger's blue LED is
+    the running indication while the panel is dark.
+  * **Wake**: any touch or encoder movement — the waking input is **swallowed**, it never acts —
+    or `state` leaving LOGGING (STOPPING/SAFE_REMOVE/ERROR/SHUTDOWN always wake and stay awake), or,
+    with `wake_on_fault`, a new FAULT-class code (wakes for `sleep_s`, then sleeps again with the
+    red band still shown on wake). On wake the panel sends `power:"full"`, re-inits the controller,
+    and redraws from the snapshot the Pi sends.
+  * Lock-out and sleep compose: a locked panel still wakes on touch (to show status and the LOCKED
+    toast) and sleeps again after `sleep_s`.
 * The HOME bottom edge carries the USB fill bar 0–100 % whenever `usb.mounted`.
 * With `worst == "FAULT"` a red band with the first FAULT code is drawn on **every** screen.
 * While `state` is `STOPPING` the TFT shows **SAVING — DO NOT REMOVE THE STICK** full-screen and

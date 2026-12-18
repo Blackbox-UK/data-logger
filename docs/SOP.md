@@ -52,6 +52,10 @@ FOUND` — and the full code list is `FAULT_CODES.md` (web: *Fault codes*). Warn
 power) scroll on the panel's HOME ticker while READY or LOGGING and never stop logging.
 
 ### 1.2 The front panel (touch screen)
+**Battery.** While LOGGING the panel switches itself off after 60 s without a touch (the blue LED
+is the running indication). Touch it or turn the knob to look — that first touch only wakes it. It
+wakes by itself when a session stops or a FAULT appears.
+
 **Key switch.** Turn the key to **RUN** once the logger is configured and running: the panel keeps
 showing everything but touch and knob do nothing (padlock in the header; `E57 PANEL LOCKED` in the
 ticker), so knocks and vibration cannot stop a session. Turn to **SET** to operate it. The web page

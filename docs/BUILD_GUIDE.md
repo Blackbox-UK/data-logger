@@ -1,6 +1,6 @@
 # Environmental Data Logger — Build Guide
 
-**Firmware version 0.9.1** · generated 2026-12-18 23:12 UTC from repository state.
+**Firmware version 0.9.2** · generated 2026-12-18 23:15 UTC from repository state.
 This document is regenerated on every release by `tools/release.sh`; do not edit by hand.
 Ordering of install steps and service start-up was verified by `tools/check_order.py`
 (OK; install order: install_packages -> create_users -> install_app -> boot_config -> time_services -> usb_automount -> sudoers -> web -> systemd_enable -> network_static -> firewall; service order: envlogger-gpsconf.service -> envlogger-usb.service -> envlogger.service -> envlogger-web.service).
@@ -386,13 +386,10 @@ ODR period relative to each other.
   visible in the web UI, verifiable with `python3 -m envlogger.audit <file> verify`).
 
 ## 7. Changelog (this release)
-## [0.9.1] - 2026-12-18
+## [0.9.2] - 2026-12-18
 ### Added
-- **Lock-out key switch** (`[lockout]`, GPIO16 pin 36 to GND): RUN = locked. While locked the daemon
-  refuses every panel command (audited `tft cmd_refused`), `status.locked` tells the panel to ignore
-  touch and encoder, the web Status page shows a padlock, and `E57 PANEL LOCKED` (INFO) sits in the
-  ticker. Optional `lock_button` also ignores the physical button. Web is never locked. Fail-open
-  (GPIO failure → E54, panel unlocked). `envlogger/lockout.py`.
-- Protocol: `status.locked`; firmware contract for the TFT43's own rotary encoder (ENC pads) as an
-  equal to touch (turn = tab, press = activate, hold = pin).
-- Wiring guide §3.7a, BOM 5d, SOP §1.2, build guide table updated; `check_order.py` tracks the key GPIO.
+- **Panel low-power mode while LOGGING**: policy in `[display]` (`idle_dim_s`, `sleep_s`,
+  `sleep_backlight_pct`, `wake_on_fault`) is sent to the panel in `hello.power`; after `sleep_s`
+  without input the panel blanks (backlight off, SSD1963 asleep) and reports `power:"low"`, on which
+  the daemon drops to a 0.2 Hz `status` heartbeat plus `faults` on change. Any touch/turn (swallowed),
+  a state change away from LOGGING, or a new FAULT wakes it; `power:"full"` gets a fresh snapshot.

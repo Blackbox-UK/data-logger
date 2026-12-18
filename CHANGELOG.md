@@ -8,6 +8,14 @@ Operational change log (deployments, firmware versions, settings used, sticks) b
 
 ## [Unreleased]
 
+## [0.9.2] - 2026-12-18
+### Added
+- **Panel low-power mode while LOGGING**: policy in `[display]` (`idle_dim_s`, `sleep_s`,
+  `sleep_backlight_pct`, `wake_on_fault`) is sent to the panel in `hello.power`; after `sleep_s`
+  without input the panel blanks (backlight off, SSD1963 asleep) and reports `power:"low"`, on which
+  the daemon drops to a 0.2 Hz `status` heartbeat plus `faults` on change. Any touch/turn (swallowed),
+  a state change away from LOGGING, or a new FAULT wakes it; `power:"full"` gets a fresh snapshot.
+
 ## [0.9.1] - 2026-12-18
 ### Added
 - **Lock-out key switch** (`[lockout]`, GPIO16 pin 36 to GND): RUN = locked. While locked the daemon

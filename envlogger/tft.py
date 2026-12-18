@@ -48,6 +48,7 @@ class TFTLink(threading.Thread):
         self._last_usb = None
         self._wlock = threading.Lock()
         self._rxbuf = b""
+        self.low_power = False           # panel asleep: it asked for the slow schedule
 
     def stop(self): self._quit.set()
 
@@ -90,8 +91,11 @@ class TFTLink(threading.Thread):
     # ------------------------------------------------------------------ messages
     def m_hello(self):
         from . import __version__
+        c = self.cfg
         return {"t": "hello", "who": "envlogger", "ver": __version__, "proto": PROTO, "screens": SCREENS,
-                "gps": bool(self.d.cfg["gps"]["enabled"])}
+                "gps": bool(self.d.cfg["gps"]["enabled"]),
+                "power": {"idle_dim_s": int(c.get("idle_dim_s", 300)), "sleep_s": int(c.get("sleep_s", 60)),
+                          "sleep_backlight_pct": int(c.get("sleep_backlight_pct", 0)), "wake_on_fault": bool(c.get("wake_on_fault", True))}}
 
     def m_status(self):
         d = self.d; now = datetime.now(timezone.utc); st = d.state
@@ -215,6 +219,11 @@ class TFTLink(threading.Thread):
             if self.remote.get("proto") != PROTO: log.warning("TFT proto %s != ours %s", self.remote.get("proto"), PROTO)
             self._send_hello_and_snapshot()
         elif t == "screen": self.screen = str(msg.get("name", ""))[:16]
+        elif t == "power":
+            low = msg.get("mode") == "low"
+            if low != self.low_power:
+                self.low_power = low; log.info("TFT power mode %s", "low" if low else "full")
+                if not low: self._send_hello_and_snapshot()      # waking panel gets everything fresh
         elif t == "cmd": self._command(msg)
         # unknown types are ignored by contract
 
@@ -258,6 +267,11 @@ class TFTLink(threading.Thread):
     def _tick(self):
         now = time.monotonic()
         for k, period in PERIODS.items():
+            if self.low_power:
+                # asleep: only a 0.2 Hz status heartbeat (keeps the panel's link watchdog quiet and
+                # its clock/state current for the instant it wakes); faults still push on change below
+                if k != "status": continue
+                period = 5.0
             if now < self._next[k]: continue
             self._next[k] = now + period
             if k == "faults":

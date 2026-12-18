@@ -74,6 +74,11 @@ enabled = true                 # BigTreeTech TFT43 V3.0 touch panel running envl
 type = "tft43"
 port = "/dev/envlogger-tft"    # udev symlink for the USB-to-TTL adapter (99-envlogger-usb.rules)
 baud = 115200                  # 8N1; protocol in docs/TFT_PROTOCOL.md
+# Panel power policy (sent to the panel in `hello`; the firmware enforces it):
+idle_dim_s = 300               # any state: backlight to 30 % after this long without a touch/turn
+sleep_s = 60                   # while LOGGING: backlight + panel controller off after this long without input
+sleep_backlight_pct = 0        # 0 = backlight fully off while asleep (LEDs still show state); e.g. 5 for a faint glow
+wake_on_fault = true           # a new FAULT-class code wakes the panel for sleep_s, then it sleeps again
 
 [gpio]
 button = 17
