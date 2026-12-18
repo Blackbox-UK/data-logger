@@ -18,6 +18,10 @@ if [ "$PROFILE" = gps ]; then
   for a in "42 GPS" "52 RTC"; do set -- $a; chk "I2C 0x$1 $2" "grep -qi ' $1' <<<'$i2c' || grep -q 'UU' <<<'$i2c'"; done
   chk "RTC device /dev/rtc0" "test -e /dev/rtc0"
   chk "RTC readable" "hwclock -r"
+  chk "system clock was set from the RTC at boot" "journalctl -b -k --no-pager | grep -qi 'rtc-rv3028.*setting system clock'"
+  chk "RTC voltage OK (no 'data is invalid')" "! journalctl -b -k --no-pager | grep -qi 'rv3028.*invalid'"
+  chk "fake-hwclock absent (RTC is the clock)" "! dpkg -s fake-hwclock >/dev/null 2>&1"
+  chk "chrony rtcsync configured" "grep -q '^rtcsync' /etc/chrony/conf.d/envlogger.conf"
   chk "PPS device /dev/pps0" "test -e /dev/pps0"
   chk "PPS pulses arriving (3 s)" "timeout 3 ppstest /dev/pps0 | grep -q 'assert'"
   chk "UART free of console" "! grep -q console=serial0 /boot/firmware/cmdline.txt"

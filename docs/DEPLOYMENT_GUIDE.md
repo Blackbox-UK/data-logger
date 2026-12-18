@@ -1,6 +1,6 @@
 # envlogger — Step-by-Step Deployment Guide
 
-**Firmware 0.6.1** · generated 2026-12-18 17:34 UTC. Companion to `BUILD_GUIDE.md` (design,
+**Firmware 0.6.2** · generated 2026-12-18 17:37 UTC. Companion to `BUILD_GUIDE.md` (design,
 pin-out, BOM, LED codes). This document is the *procedure*: follow it top to bottom on a
 bench with the laptop next to the Pi. Every script and configuration file it uses is
 printed in full in Appendix A, so the unit can be rebuilt from this document alone.
@@ -24,7 +24,7 @@ with WinSCP) for the command line. Linux/macOS users can use `scp`/`ssh` and the
 strong one — it is the only thing protecting the shell — and record it in your unit log.
 
 **Files to have in a folder on the laptop** (e.g. `Documents\envlogger\`)
-- `envlogger-0.6.1.tar.gz` — the release tarball. Transfer it **as one file**; do not unpack it
+- `envlogger-0.6.2.tar.gz` — the release tarball. Transfer it **as one file**; do not unpack it
   on Windows (that loses Linux permissions and can change line endings).
 - This guide.
 
@@ -118,12 +118,12 @@ On the laptop, open **Raspberry Pi Imager**.
 ## Part 4 — Install the software
 
 1. **Transfer the tarball with WinSCP**: in the right-hand pane you are in `/home/logger`. Drag
-   `envlogger-0.6.1.tar.gz` from the left pane (laptop) to the right pane. Transfer mode must be
+   `envlogger-0.6.2.tar.gz` from the left pane (laptop) to the right pane. Transfer mode must be
    *Binary* (WinSCP shows it in the transfer dialog). Wait for it to finish (~120 kB, instant).
 2. **Unpack and install** in the PuTTY window:
    ```
    pi$ sudo mkdir -p /opt/envlogger
-   pi$ sudo tar xzf ~/envlogger-0.6.1.tar.gz --strip-components=1 -C /opt/envlogger
+   pi$ sudo tar xzf ~/envlogger-0.6.2.tar.gz --strip-components=1 -C /opt/envlogger
    pi$ cd /opt/envlogger && sudo ./scripts/install.sh
    ```
    The installer prints a banner naming the wired interface and warning that the address becomes
@@ -148,10 +148,10 @@ On the laptop, open **Raspberry Pi Imager**.
 | 11 | `firewall` — Firewall, sysctl hardening, SSH settings | silent; `sshd -t` and `nft -c` validate the files; then the *Install complete* box |
 
 
-Linux/macOS alternative: `./scripts/deploy.sh envlogger.local envlogger-0.6.1.tar.gz` does
+Linux/macOS alternative: `./scripts/deploy.sh envlogger.local envlogger-0.6.2.tar.gz` does
 steps 1–2 in one go over `scp`/`ssh`.
 
-→ ends with a boxed **Install complete (v0.6.1). Now: sudo reboot** message. If you do not see it,
+→ ends with a boxed **Install complete (v0.6.2). Now: sudo reboot** message. If you do not see it,
 read `/var/log/envlogger/install.log` — the last lines say which step failed and why.
 
 **Important:** from the next reboot the Pi has the fixed address **192.168.7.1** and no
@@ -313,7 +313,7 @@ manual steps.
 
 ---
 
-## Appendix A — Every script and configuration file (v0.6.1)
+## Appendix A — Every script and configuration file (v0.6.2)
 
 
 ### `scripts/install.sh`
@@ -558,6 +558,10 @@ if [ "$PROFILE" = gps ]; then
   for a in "42 GPS" "52 RTC"; do set -- $a; chk "I2C 0x$1 $2" "grep -qi ' $1' <<<'$i2c' || grep -q 'UU' <<<'$i2c'"; done
   chk "RTC device /dev/rtc0" "test -e /dev/rtc0"
   chk "RTC readable" "hwclock -r"
+  chk "system clock was set from the RTC at boot" "journalctl -b -k --no-pager | grep -qi 'rtc-rv3028.*setting system clock'"
+  chk "RTC voltage OK (no 'data is invalid')" "! journalctl -b -k --no-pager | grep -qi 'rv3028.*invalid'"
+  chk "fake-hwclock absent (RTC is the clock)" "! dpkg -s fake-hwclock >/dev/null 2>&1"
+  chk "chrony rtcsync configured" "grep -q '^rtcsync' /etc/chrony/conf.d/envlogger.conf"
   chk "PPS device /dev/pps0" "test -e /dev/pps0"
   chk "PPS pulses arriving (3 s)" "timeout 3 ppstest /dev/pps0 | grep -q 'assert'"
   chk "UART free of console" "! grep -q console=serial0 /boot/firmware/cmdline.txt"

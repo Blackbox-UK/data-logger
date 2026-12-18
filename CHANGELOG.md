@@ -8,6 +8,12 @@ Operational change log (deployments, firmware versions, settings used, sticks) b
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-18
+### Changed
+- `verify.sh` (gps profile) now proves the RTC is the clock: kernel set system time from rtc-rv3028
+  at boot, no low-voltage warning, `fake-hwclock` not installed, chrony `rtcsync` present.
+  `GPS_FIRST_BOOT.md` §2a explains the RTC/chrony/browser relationship.
+
 ## [0.6.1] - 2026-12-18
 ### Changed
 - One time policy for every build: **GPS time when locked, browser time otherwise.** The Time page

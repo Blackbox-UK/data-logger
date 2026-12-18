@@ -1,6 +1,6 @@
 # Environmental Data Logger — Build Guide
 
-**Firmware version 0.6.1** · generated 2026-12-18 17:34 UTC from repository state.
+**Firmware version 0.6.2** · generated 2026-12-18 17:37 UTC from repository state.
 This document is regenerated on every release by `tools/release.sh`; do not edit by hand.
 Ordering of install steps and service start-up was verified by `tools/check_order.py`
 (OK; install order: install_packages -> create_users -> install_app -> boot_config -> time_services -> usb_automount -> sudoers -> web -> systemd_enable -> network_static -> firewall; service order: envlogger-gpsconf.service -> envlogger-usb.service -> envlogger.service -> envlogger-web.service).
@@ -384,12 +384,8 @@ ODR period relative to each other.
   visible in the web UI, verifiable with `python3 -m envlogger.audit <file> verify`).
 
 ## 7. Changelog (this release)
-## [0.6.1] - 2026-12-18
+## [0.6.2] - 2026-12-18
 ### Changed
-- One time policy for every build: **GPS time when locked, browser time otherwise.** The Time page
-  always offers *Set clock from this browser's time*; it is disabled (and the daemon refuses) only
-  while chrony reports a GPS lock, since GPS would override it. With the HAT fitted the RTC is
-  written after a manual set so it survives a reboot.
-- `time_source` ladder unified: `GPS+PPS` / `GPS` / `BROWSER-SET` / `RTC` / `SYSCLOCK-UNSET`
-  (`SYSCLOCK-SET` renamed `BROWSER-SET`). Green LED = GPS locked or browser-set this boot.
-- SOP §0 states the rule; docs updated. Display driver moves to 0.7.0.
+- `verify.sh` (gps profile) now proves the RTC is the clock: kernel set system time from rtc-rv3028
+  at boot, no low-voltage warning, `fake-hwclock` not installed, chrony `rtcsync` present.
+  `GPS_FIRST_BOOT.md` §2a explains the RTC/chrony/browser relationship.
