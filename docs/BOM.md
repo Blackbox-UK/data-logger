@@ -9,6 +9,7 @@
 | 4 | M5Stack 6-Axis IMU Unit (MPU6886) | I2C 0x68, Grove |
 | 5 | **MK2** Uputronics GPS/RTC Expansion Board (V6.x) | u-blox M8, RV-3028 RTC, PPS on GPIO18; stacks on the pass-through breakout with the 20 mm standoffs supplied. Needs #6 and #16 |
 | 5a | **MK2** DS3231 + AT24C32 RTC module (ZS-042 type) + CR2032 | Own bit-banged I2C bus on GPIO12/13 (0x68 clashes with the IMU). **Remove the charging diode** for a CR2032, or use a LIR2032. Years of holdover; the HAT's RV-3028 is left unused |
+| 5c | **MK2** Rotary encoder module, KY-040 type (CLK, DT, SW, +, GND), with knob | Display screen selector on GPIO16/20/21 | 1 |
 | 5b | **MK2** 3.12" 256×64 OLED module, SSD1322, 4-wire SPI (e.g. "M312-25664-16" type, NHD-3.12-25664UC, DM-OLED312-640) | 7 wires: **5 V**, GND, CLK, SDA, CS, DC, RES on its 16-pin header (1 GND, 2 VCC, 4 CLK, 5 SDA, 14 DC, 15 RES, 16 CS). Ships as 8080 parallel: re-solder links to R5+R8 closed / R6+R7 open for 4-wire SPI |
 | 5a | *(optional, not fitted)* M5Stack ENV III Unit (SHT30 + QMP6988) | `[env3] enabled = true` adds humidity/pressure on I2C 0x44/0x70 |
 

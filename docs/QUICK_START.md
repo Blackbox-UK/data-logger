@@ -30,6 +30,12 @@ Rule of thumb: a **steady** light is a state you can act on; a **flashing** ligh
 `FAULT E21 IMU NOT FOUND` and what to check; warnings that don't stop logging scroll along the bottom line.
 The full list of codes is in `FAULT_CODES.md` (also on the web page under *Fault codes*).
 
+## The screen and the knob
+The screen shows **HOME** (clock, time source, READY/LOGGING line, warnings) with a thin bar along the
+bottom = how full the USB stick is. **Turn the knob** for more: TIME · GPS · ENVIRONMENT · MOTION ·
+USB STICK (size, % full, hours left) · FAULTS · SYSTEM (version, IP address). It goes back to HOME by
+itself after 30 s; **press the knob** to keep a screen. A new fault jumps to the FAULTS screen.
+
 ## The button
 Panel label: **RUN / STOP — hold 3 s to shut down**
 - **Short press** → start logging (LOGGING heartbeat) / stop logging (FAULT+LOGGING flash, then READY+LOGGING flash).

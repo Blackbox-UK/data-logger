@@ -1,6 +1,6 @@
 # Environmental Data Logger — Build Guide
 
-**Firmware version 0.7.1** · generated 2026-12-18 18:37 UTC from repository state.
+**Firmware version 0.8.0** · generated 2026-12-18 20:25 UTC from repository state.
 This document is regenerated on every release by `tools/release.sh`; do not edit by hand.
 Ordering of install steps and service start-up was verified by `tools/check_order.py`
 (OK; install order: install_packages -> display_venv -> create_users -> install_app -> boot_config -> time_services -> usb_automount -> sudoers -> web -> systemd_enable -> network_static -> firewall; service order: envlogger-gpsconf.service -> envlogger-usb.service -> envlogger.service -> envlogger-web.service).
@@ -18,6 +18,7 @@ Ordering of install steps and service start-up was verified by `tools/check_orde
 | LEDs red / yellow / green / blue | yes | active high | 22/23/24/25 |
 | Uputronics GPS/RTC HAT | yes (MK2) | UART, PPS, I2C 0x42/0x52 | 14/15, 18 |
 | DS3231 RTC module (battery, CR2032) | yes | bit-banged I2C (0x68 — same as IMU, so own bus) | SDA 12 (32), SCL 13 (33) |
+| Rotary encoder (KY-040) — screen selector | yes | GPIO | CLK 16, DT 20, SW 21 |
 | 3.12" 256×64 OLED (SSD1322, 4-wire SPI) | yes | SPI0 | MOSI 10, SCLK 11, CS 8, DC 5, RST 6 |
 | M5Stack ENV III (SHT30 + QMP6988) | no (optional) | I2C 0x44/0x70 | 2/3 |
 
@@ -46,6 +47,7 @@ LEDs (red, yellow, green, blue), a web interface on a fixed IP for setup and dow
 | LED blue | 25 | 22 | 330 Ω → blue LED anode; cathode → GND |
 | RTC SDA / SCL | 12 / 13 | 32 / 33 | DS3231 module, **3V3 supply**, its own pull-ups; charging diode removed for a CR2032 |
 | OLED SPI | 10 / 11 / 8 | 19 / 23 / 24 | MOSI / SCLK / CS (CE0) — SSD1322 module, **5 V supply, 3V3 logic**; links R5+R8 closed, R6+R7 open |
+| Encoder CLK / DT / SW | 16 / 20 / 21 | 36 / 38 / 40 | KY-040; turn = change screen, press = pin |
 | OLED DC / RST | 5 / 6 | 29 / 31 | data/command and reset |
 | Reserved | 0, 1 | 27, 28 | HAT ID EEPROM — leave unconnected |
 
@@ -84,6 +86,7 @@ button **RUN / STOP — hold 3 s to shut down** and the USB socket **ENVLOG exFA
 | 4 | M5Stack 6-Axis IMU Unit (MPU6886) | I2C 0x68, Grove |
 | 5 | **MK2** Uputronics GPS/RTC Expansion Board (V6.x) | u-blox M8, RV-3028 RTC, PPS on GPIO18; stacks on the pass-through breakout with the 20 mm standoffs supplied. Needs #6 and #16 |
 | 5a | **MK2** DS3231 + AT24C32 RTC module (ZS-042 type) + CR2032 | Own bit-banged I2C bus on GPIO12/13 (0x68 clashes with the IMU). **Remove the charging diode** for a CR2032, or use a LIR2032. Years of holdover; the HAT's RV-3028 is left unused |
+| 5c | **MK2** Rotary encoder module, KY-040 type (CLK, DT, SW, +, GND), with knob | Display screen selector on GPIO16/20/21 | 1 |
 | 5b | **MK2** 3.12" 256×64 OLED module, SSD1322, 4-wire SPI (e.g. "M312-25664-16" type, NHD-3.12-25664UC, DM-OLED312-640) | 7 wires: **5 V**, GND, CLK, SDA, CS, DC, RES on its 16-pin header (1 GND, 2 VCC, 4 CLK, 5 SDA, 14 DC, 15 RES, 16 CS). Ships as 8080 parallel: re-solder links to R5+R8 closed / R6+R7 open for 4-wire SPI |
 | 5a | *(optional, not fitted)* M5Stack ENV III Unit (SHT30 + QMP6988) | `[env3] enabled = true` adds humidity/pressure on I2C 0x44/0x70 |
 
@@ -389,9 +392,15 @@ ODR period relative to each other.
   visible in the web UI, verifiable with `python3 -m envlogger.audit <file> verify`).
 
 ## 7. Changelog (this release)
-## [0.7.1] - 2026-12-18
-### Changed
-- Red FAULT LED is now a single indication (steady = a FAULT-class code is active; read the OLED or
-  the web Faults page). Category flash counts dropped.
-- New web **Faults** page: live active-fault table with age, detail and what-to-check per category,
-  plus the full code table grouped by category. Status page shows a one-line summary linking to it.
+## [0.8.0] - 2026-12-18
+### Added
+- **Rotary encoder** (`[encoder]`, KY-040 on GPIO16/20/21) and a **multi-screen display**: HOME ·
+  TIME · GPS · ENV · MOTION · USB · FAULTS · SYSTEM. Turn = next/previous, press = pin; auto-return
+  to HOME after 30 s; a new FAULT jumps to the FAULTS view. Header shows screen name and position dots.
+- **USB stick status**: size, used/free, % full, estimated hours left at the measured write rate
+  (`usb_status()`); a 0–100 % fill bar along the bottom of HOME and on the USB screen; the same
+  figures and a meter on the web Status page.
+- Live ENV and MOTION readings while idle (display-triggered sampling, rate-limited), so probes
+  and IMU mounting can be checked before logging; last shock remembered for the MOTION screen.
+### Notes
+- Verified in the luma emulator with simulated sensors; encoder direction may need CLK/DT swapped.

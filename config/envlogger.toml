@@ -71,6 +71,12 @@ gpio_dc = 5                    # pin 29
 gpio_rst = 6                   # pin 31
 dim_after_s = 300
 
+[encoder]
+enabled = true                 # KY-040 rotary encoder: turn = next/previous screen, press = pin screen
+gpio_clk = 16                  # pin 36 (A)
+gpio_dt = 20                   # pin 38 (B)
+gpio_sw = 21                   # pin 40 (push)
+
 [gpio]
 button = 17
 # Four discrete LEDs, each: GPIO -> 330 R -> LED anode, cathode -> GND (active high).

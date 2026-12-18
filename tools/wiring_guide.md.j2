@@ -48,11 +48,15 @@ Only the HAT uses pins 8, 10 and 12 (UART, time pulse). Everything else is wired
 | 31 | {{ cfg.display.gpio_rst }} | output | OLED RES (reset) |
 | 32 | {{ cfg.rtc.sda_gpio }} | bit-bang I2C SDA | DS3231 module SDA |
 | 33 | {{ cfg.rtc.scl_gpio }} | bit-bang I2C SCL | DS3231 module SCL |
+| 30 | GND | ground | rotary encoder GND |
 | 34 | GND | ground | DS3231 module GND |
+| 36 | {{ cfg.encoder.gpio_clk }} | input, pull-up | rotary encoder CLK (A) |
+| 38 | {{ cfg.encoder.gpio_dt }} | input, pull-up | rotary encoder DT (B) |
 | 39 | GND | ground | OLED GND |
-| 21, 26, 30, 35–38, 40 | — | spare | — |
+| 40 | {{ cfg.encoder.gpio_sw }} | input, pull-up | rotary encoder SW (push) |
+| 21, 26, 35, 37 | — | spare | — |
 
-Spare GPIOs for future use: 16, 19, 20, 21, 26 (pins 36, 35, 38, 40, 37).
+Spare GPIOs for future use: 19, 26 (pins 35, 37).
 
 ## 3. Module by module
 
@@ -136,6 +140,18 @@ fitted before powering; if R6 is fitted, move it to R5. In a parallel mode the p
 Logic is 3.3 V from the Pi into a 5 V-powered board: safe, because the interface is one-way (no data-out line)
 and the SSD1322's inputs are 3.3 V-compatible. Keep the seven wires under 20 cm.
 
+### 3.7a Rotary encoder (KY-040 type) — display screen selector
+| Encoder pin | To |
+|---|---|
+| + / VCC | pin 17 (3V3) |
+| GND | pin 30 |
+| CLK (A) | pin 36 (GPIO{{ cfg.encoder.gpio_clk }}) |
+| DT (B) | pin 38 (GPIO{{ cfg.encoder.gpio_dt }}) |
+| SW | pin 40 (GPIO{{ cfg.encoder.gpio_sw }}) |
+KY-040 boards have 10 kΩ pull-ups on CLK/DT; the Pi's internal pull-up covers SW. A bare encoder
+(no board) works too — all three lines use internal pull-ups. Turn = next/previous screen, press =
+pin the screen. If turning goes the wrong way, swap CLK and DT.
+
 ### 3.8 Uputronics GPS/RTC HAT
 Plugs onto the breakout's top pins; takes 3V3, 5V, I2C1 (0x42 GPS, 0x52 RTC — unused), UART pins 8/10,
 PPS pin 12. Active 3 V antenna on the SMA. Its RV-3028 RTC is **not** used — the DS3231 is the system RTC.
@@ -152,7 +168,7 @@ connector. The Pi's own power switch sits on the supply. The button is start/sto
 | SPI0 CE0 | 19/23/24 (+29, 31) | OLED |
 | UART0 | 8/10 | GPS receiver (115200) |
 | 1-Wire | 7 | DS18B20(s) |
-| GPIO | 11, 13, 15, 16, 18, 22 | button, DHT22, LEDs |
+| GPIO | 11, 13, 15, 16, 18, 22, 36, 38, 40 | button, DHT22, LEDs, encoder |
 
 ## 5. Bench check order (before closing the box)
 1. `sudo i2cdetect -y 1` → `68` (IMU), `42` (GPS), `UU`/`52` (HAT RTC, unused).

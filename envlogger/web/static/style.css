@@ -30,3 +30,4 @@ form.inline{display:inline}
 
 tr.f-FAULT td{color:#b91c1c;font-weight:600}tr.f-WARN td{color:#b45309}tr.f-INFO td{color:#475569}
 span.f-FAULT{color:#b91c1c;font-weight:600}span.f-WARN{color:#b45309}span.f-INFO{color:#475569}h4{margin:.8rem 0 .3rem}
+.meter{height:10px;background:#e5e7eb;border-radius:5px;overflow:hidden}.meter div{height:100%;background:#2563eb}

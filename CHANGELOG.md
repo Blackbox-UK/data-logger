@@ -8,6 +8,19 @@ Operational change log (deployments, firmware versions, settings used, sticks) b
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-18
+### Added
+- **Rotary encoder** (`[encoder]`, KY-040 on GPIO16/20/21) and a **multi-screen display**: HOME ·
+  TIME · GPS · ENV · MOTION · USB · FAULTS · SYSTEM. Turn = next/previous, press = pin; auto-return
+  to HOME after 30 s; a new FAULT jumps to the FAULTS view. Header shows screen name and position dots.
+- **USB stick status**: size, used/free, % full, estimated hours left at the measured write rate
+  (`usb_status()`); a 0–100 % fill bar along the bottom of HOME and on the USB screen; the same
+  figures and a meter on the web Status page.
+- Live ENV and MOTION readings while idle (display-triggered sampling, rate-limited), so probes
+  and IMU mounting can be checked before logging; last shock remembered for the MOTION screen.
+### Notes
+- Verified in the luma emulator with simulated sensors; encoder direction may need CLK/DT swapped.
+
 ## [0.7.1] - 2026-12-18
 ### Changed
 - Red FAULT LED is now a single indication (steady = a FAULT-class code is active; read the OLED or

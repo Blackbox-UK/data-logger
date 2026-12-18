@@ -51,6 +51,13 @@ The OLED and the web Status page show the same state in words, with the fault **
 FOUND` — and the full code list is `FAULT_CODES.md` (web: *Fault codes*). Warnings (E2x sensor, E3x time, E5x
 power) scroll on the display's bottom line while READY or LOGGING and never stop logging.
 
+### 1.2 The screen
+HOME shows the clock, time source, state line and any warnings, with a USB-fill bar along the bottom
+edge. Turn the knob: TIME (is my timestamp good?), GPS, ENVIRONMENT (live sensor readings — works
+before logging, useful to check the probes), MOTION (live g — watch it settle to 1.00 when mounting the
+IMU), USB STICK (size, % full, estimated hours left), FAULTS, SYSTEM (firmware version, IP address).
+Auto-returns to HOME after 30 s; press the knob to pin a screen. A new fault jumps to FAULTS.
+
 ## 2. Before leaving base (set-up, 10 minutes)
 1. **Stick**: use a stick formatted exFAT with the volume label `ENVLOG` (§8). Take a spare.
    Check it's empty or that earlier sessions have been copied off.
@@ -104,7 +111,8 @@ power) scroll on the display's bottom line while READY or LOGGING and never stop
   second before a power cut survives; the session just won't be marked as closed).
 - Red 2 flashes = stick full: the unit has stopped and closed its files. Swap the stick and
   press the button to start a new session — write down the time again.
-- Space: about **4 GB per 24 hours** at the default 500 Hz; a 32 GB stick lasts a week.
+- Space: about **4 GB per 24 hours** at the default 500 Hz; a 32 GB stick lasts a week. The USB STICK
+  screen (and the bar on HOME) shows how full it is and the hours left at the current write rate.
 
 ## 6. Stopping a run and collecting the stick
 1. **Write down the time**, then press the button.

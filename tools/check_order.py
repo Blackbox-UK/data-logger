@@ -106,7 +106,8 @@ def check_consistency(problems):
     names = ("button", "led_red", "led_yellow", "led_green", "led_blue")
     pins = {k: cfg["gpio"][k] for k in names}
     pins.update({"dht22": cfg["dht22"]["gpio"], "rtc_sda": cfg["rtc"]["sda_gpio"], "rtc_scl": cfg["rtc"]["scl_gpio"],
-                 "oled_dc": cfg["display"]["gpio_dc"], "oled_rst": cfg["display"]["gpio_rst"]})
+                 "oled_dc": cfg["display"]["gpio_dc"], "oled_rst": cfg["display"]["gpio_rst"],
+                 "enc_clk": cfg["encoder"]["gpio_clk"], "enc_dt": cfg["encoder"]["gpio_dt"], "enc_sw": cfg["encoder"]["gpio_sw"]})
     seen = {}
     for n, g in pins.items():
         if g in seen: problems.append(f"GPIO{g} assigned to both {seen[g]} and {n} in envlogger.toml")

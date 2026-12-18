@@ -1,6 +1,6 @@
 # envlogger — Step-by-Step Deployment Guide
 
-**Firmware 0.7.1** · generated 2026-12-18 18:37 UTC. Companion to `BUILD_GUIDE.md` (design,
+**Firmware 0.8.0** · generated 2026-12-18 20:25 UTC. Companion to `BUILD_GUIDE.md` (design,
 pin-out, BOM, LED codes). This document is the *procedure*: follow it top to bottom on a
 bench with the laptop next to the Pi. Every script and configuration file it uses is
 printed in full in Appendix A, so the unit can be rebuilt from this document alone.
@@ -24,7 +24,7 @@ with WinSCP) for the command line. Linux/macOS users can use `scp`/`ssh` and the
 strong one — it is the only thing protecting the shell — and record it in your unit log.
 
 **Files to have in a folder on the laptop** (e.g. `Documents\envlogger\`)
-- `envlogger-0.7.1.tar.gz` — the release tarball. Transfer it **as one file**; do not unpack it
+- `envlogger-0.8.0.tar.gz` — the release tarball. Transfer it **as one file**; do not unpack it
   on Windows (that loses Linux permissions and can change line endings).
 - This guide.
 
@@ -125,12 +125,12 @@ On the laptop, open **Raspberry Pi Imager**.
 ## Part 4 — Install the software
 
 1. **Transfer the tarball with WinSCP**: in the right-hand pane you are in `/home/logger`. Drag
-   `envlogger-0.7.1.tar.gz` from the left pane (laptop) to the right pane. Transfer mode must be
+   `envlogger-0.8.0.tar.gz` from the left pane (laptop) to the right pane. Transfer mode must be
    *Binary* (WinSCP shows it in the transfer dialog). Wait for it to finish (~120 kB, instant).
 2. **Unpack and install** in the PuTTY window:
    ```
    pi$ sudo mkdir -p /opt/envlogger
-   pi$ sudo tar xzf ~/envlogger-0.7.1.tar.gz --strip-components=1 -C /opt/envlogger
+   pi$ sudo tar xzf ~/envlogger-0.8.0.tar.gz --strip-components=1 -C /opt/envlogger
    pi$ cd /opt/envlogger && sudo ./scripts/install.sh
    ```
    The installer prints a banner naming the wired interface and warning that the address becomes
@@ -156,10 +156,10 @@ On the laptop, open **Raspberry Pi Imager**.
 | 12 | `firewall` — Firewall, sysctl hardening, SSH settings | silent; `sshd -t` and `nft -c` validate the files; then the *Install complete* box |
 
 
-Linux/macOS alternative: `./scripts/deploy.sh envlogger.local envlogger-0.7.1.tar.gz` does
+Linux/macOS alternative: `./scripts/deploy.sh envlogger.local envlogger-0.8.0.tar.gz` does
 steps 1–2 in one go over `scp`/`ssh`.
 
-→ ends with a boxed **Install complete (v0.7.1). Now: sudo reboot** message. If you do not see it,
+→ ends with a boxed **Install complete (v0.8.0). Now: sudo reboot** message. If you do not see it,
 read `/var/log/envlogger/install.log` — the last lines say which step failed and why.
 
 **Important:** from the next reboot the Pi has the fixed address **192.168.7.1** and no
@@ -323,7 +323,7 @@ manual steps.
 
 ---
 
-## Appendix A — Every script and configuration file (v0.7.1)
+## Appendix A — Every script and configuration file (v0.8.0)
 
 
 ### `scripts/install.sh`
@@ -891,6 +891,12 @@ spi_device = 0                 # CE0 = GPIO8 (pin 24)
 gpio_dc = 5                    # pin 29
 gpio_rst = 6                   # pin 31
 dim_after_s = 300
+
+[encoder]
+enabled = true                 # KY-040 rotary encoder: turn = next/previous screen, press = pin screen
+gpio_clk = 16                  # pin 36 (A)
+gpio_dt = 20                   # pin 38 (B)
+gpio_sw = 21                   # pin 40 (push)
 
 [gpio]
 button = 17

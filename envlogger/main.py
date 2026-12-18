@@ -68,9 +68,18 @@ class Daemon:
         self.threads = []
         self.control = ControlServer(self.cfg["control"]["socket"], self.dispatch)
         self.display = None
+        self.encoder = None
         if self.cfg.get("display", {}).get("enabled"):
             from .display import Display
             self.display = Display(self.cfg["display"], self); self.display.start()
+            e = self.cfg.get("encoder", {})
+            if e.get("enabled"):
+                from .encoder import Encoder
+                self.encoder = Encoder(e["gpio_clk"], e["gpio_dt"], e["gpio_sw"], self.display.turn, self.display.press)
+        self.last_env, self._last_env_t = {}, 0.0
+        self.last_motion = {}
+        self.last_shock = None
+        self._session_size_samples = []
         self.faults.set("E54", bool(self.led.error or self.button.error), self.led.error or self.button.error or "")
         self.audit.record("daemon", "start", {"version": __version__, "host": socket.gethostname()})
 
@@ -151,6 +160,73 @@ class Daemon:
             except Exception: pass
         if faults.FAULTS[code][1] != faults.INFO:
             self.audit.record("daemon", f"fault_{action}", {"code": code, "text": text, "detail": detail[:200]})
+
+    def usb_status(self):
+        mp = self.cfg["storage"]["mount_point"]
+        if not storage.usb_mounted(mp):
+            return {"mounted": False, "percent": 0.0, "total_gb": 0, "used_gb": 0, "free_gb": 0, "hours_left": None, "session_mb": 0}
+        try: st = os.statvfs(mp)
+        except OSError: return {"mounted": False, "percent": 0.0, "total_gb": 0, "used_gb": 0, "free_gb": 0, "hours_left": None, "session_mb": 0}
+        total = st.f_blocks * st.f_frsize; free = st.f_bavail * st.f_frsize; used = total - free
+        # write rate: measured from session growth when logging > 60 s, else estimated from the IMU rate
+        rate_bph = None; session_mb = 0.0
+        if self.session is not None:
+            try: session_mb = sum(os.path.getsize(os.path.join(self.session.dir, f)) for f in os.listdir(self.session.dir)) / 1e6
+            except OSError: pass
+            samples = self._session_size_samples
+            if len(samples) >= 2 and samples[-1][0] - samples[0][0] > 60:
+                rate_bph = (samples[-1][1] - samples[0][1]) / (samples[-1][0] - samples[0][0]) * 3600
+        if not rate_bph:
+            rate_bph = self.cfg["imu"]["rate_hz"] * 95 * 3600 + 400 * 3600
+        return {"mounted": True, "percent": 100.0 * used / total if total else 0.0, "total_gb": total / 1e9,
+                "used_gb": used / 1e9, "free_gb": free / 1e9, "hours_left": free / rate_bph if rate_bph else None,
+                "session_mb": session_mb}
+
+    def sample_env(self):
+        """Latest environmental readings. While logging these come from env_loop; when idle the
+        display may trigger a read at most every 5 s (sysfs sensors + one IMU temperature read)."""
+        if self.state == "LOGGING" or time.monotonic() - self._last_env_t < 5.0:
+            return self.last_env
+        with self.lock:
+            sn = self.sensors; out = {}
+            try:
+                if "dht22" in sn: t, rh = sn["dht22"].read(); out["dht22_temp_c"], out["dht22_rh_pct"] = t, rh
+            except Exception: out["dht22_temp_c"] = out["dht22_rh_pct"] = None
+            try:
+                if "ds18b20" in sn:
+                    for k, v in sn["ds18b20"].read_all().items(): out[f"ds18b20_{k}"] = v
+            except Exception: pass
+            try:
+                if "imu" in sn: out["imu_temp_c"] = sn["imu"].temperature_c()
+            except Exception: out["imu_temp_c"] = None
+            self.last_env, self._last_env_t = out, time.monotonic()
+        return out
+
+    def sample_motion(self):
+        """Latest motion summary. While logging imu_loop maintains it; when idle, drain the FIFO
+        and summarise the batch so the MOTION screen is live during mounting/alignment."""
+        if self.state == "LOGGING": return self.last_motion
+        imu = self.sensors.get("imu")
+        if imu is None: return {}
+        with self.lock:
+            try:
+                samples, _ = imu.read_fifo()
+                if len(samples) > 1100 or not samples: imu.reset_fifo(); time.sleep(0.1); samples, _ = imu.read_fifo()
+            except Exception: return self.last_motion
+        if not samples: return self.last_motion
+        n = len(samples)
+        mags = [math.sqrt(a * a + b * b + c * c) for a, b, c, *_ in samples]
+        m = {"peak": max(mags), "rms": math.sqrt(sum(x * x for x in mags) / n),
+             "ax": sum(s[0] for s in samples) / n, "ay": sum(s[1] for s in samples) / n, "az": sum(s[2] for s in samples) / n,
+             "gyro": math.sqrt(sum(s[3] ** 2 + s[4] ** 2 + s[5] ** 2 for s in samples) / n)}
+        if self.last_shock: m.update(self._shock_fields())
+        self.last_motion = m
+        return m
+
+    def _shock_fields(self):
+        if not self.last_shock: return {}
+        age = int(time.time() - self.last_shock[0])
+        return {"shock_g": self.last_shock[1], "shock_age": f"{age} s ago" if age < 120 else f"{age // 60} min ago"}
 
     def readiness(self):
         """Evaluate storage faults; return None if ready to log, else a reason string."""
@@ -344,6 +420,7 @@ class Daemon:
                                                      (shock["last"] - shock["start"]) / 1e6, f"{shock['peak']:.3f}",
                                                      *(f"{v:.3f}" for v in shock["vec"]))]))
                     self.session.event(f"shock {shock['peak']:.2f} g")
+                    self.last_shock = (time.time(), shock["peak"])
                     shock = None
             n += k
             self.write_queue.put(("imu", rows))
@@ -353,6 +430,8 @@ class Daemon:
                 ts = self.timemon.status()["source"]
                 rms = [math.sqrt(s / n) for s in sums]
                 self.last_peak_g = peak20
+                self.last_motion = {"peak": peak20, "rms": math.sqrt(sum(rms[i] ** 2 for i in range(3))),
+                                    "ax": rms[0], "ay": rms[1], "az": rms[2], "gyro": math.sqrt(sum(rms[i] ** 2 for i in range(3, 6))), **self._shock_fields()}
                 self.write_queue.put(("imu_summary", [(utc_iso(now_ns), now_ns, ts, n, *(f"{v:.5f}" for v in rms[:3]),
                                                       *(f"{v:.4f}" for v in peaks), f"{amag_peak:.4f}", f"{peak20:.4f}", f"{peak100:.4f}",
                                                       *(f"{v:.3f}" for v in rms[3:]), overflow_flag)]))
@@ -396,6 +475,9 @@ class Daemon:
             try: self.session.write("env", row)
             except OSError as e:
                 self.faults.raise_("E13", str(e)); self.set_state("ERROR", f"write failure: {e}"); self.stop_event.set(); return
+            cols = self.env_columns()
+            vals = row[4:]
+            self.last_env = {k: (float(v) if v not in ("", None) else None) for k, v in zip(cols, vals)}
             self.stop_event.wait(max(0.0, c["interval_s"] - (time.monotonic() - t0)))
 
     def gps_loop(self):
@@ -447,8 +529,13 @@ class Daemon:
             except (OSError, subprocess.TimeoutExpired): pass
 
     def health_loop(self):
+        self._session_size_samples = []
         while not self.stop_event.is_set():
             self.evaluate_faults()
+            try:
+                size = sum(os.path.getsize(os.path.join(self.session.dir, f)) for f in os.listdir(self.session.dir))
+                self._session_size_samples = (self._session_size_samples + [(time.monotonic(), size)])[-30:]
+            except OSError: pass
             now_ns, _ = self._ts()
             st = self.timemon.status(); tr = st.get("tracking", {})
             rc = self.session.row_counts()
@@ -514,7 +601,8 @@ class Daemon:
                 "time": self.timemon.status(), "gps": self.gps.snapshot(include_position=self.cfg["logging"]["position_logging"]),
                 "gps_connected": self.gps.connected, "gps_enabled": self.cfg["gps"]["enabled"], "led_error": self.led.error, "button_error": self.button.error, "sensor_errors": self.sensor_errors,
                 "settings": cfgmod.runtime_snapshot(self.cfg), "cpu_temp_c": cpu_temp_c(), "throttled": throttled_hex(),
-                "faults": self.faults.active(),
+                "faults": self.faults.active(), "usb": self.usb_status(),
+                "encoder_error": self.encoder.error if self.encoder else None,
                 "uptime_s": time.monotonic()}
 
     def dispatch(self, cmd, args, actor):
