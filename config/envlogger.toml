@@ -53,6 +53,16 @@ sbas = true                    # use SBAS differential corrections (EGNOS in the
 sbas_service = "auto"          # auto | egnos | waas | msas | gagan
 nav_rate_hz = 1
 
+[rtc]
+# Battery-backed DS3231 module on its own bit-banged I2C bus (it is at 0x68, the same address as the
+# IMU, so it cannot share bus 1). Becomes /dev/rtc0: kernel sets the clock from it at boot, chrony
+# rtcsync writes GPS time back, browser-set time is written at once. Fit a CR2032 and REMOVE the
+# module's charging diode (or use a LIR2032). The HAT's RV-3028 is then left unconfigured.
+enabled = true
+chip = "ds3231"
+sda_gpio = 12                  # pin 32
+scl_gpio = 13                  # pin 33
+
 [display]
 enabled = false                # 3.12" 256x64 SSD1322 OLED on SPI0 (MK2 - driver lands in 0.6.1)
 spi_port = 0

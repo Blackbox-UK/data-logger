@@ -8,6 +8,17 @@ Operational change log (deployments, firmware versions, settings used, sticks) b
 
 ## [Unreleased]
 
+## [0.6.3] - 2026-12-18
+### Added
+- Battery-backed **DS3231** RTC module as the single system RTC (`[rtc]` section): bit-banged I2C on
+  GPIO12/13 via `i2c-rtc-gpio` (it is 0x68, the IMU's address, so it cannot share bus 1). Installer
+  writes `config-envlogger-rtc.txt` from the config and removes `fake-hwclock` whenever an RTC exists;
+  the HAT's RV-3028 is no longer bound (one RTC, no probe-order ambiguity). CR2032 holdover: years.
+- `verify.sh`: exactly one RTC, it is the DS3231, kernel set the clock from it, no oscillator/low
+  warnings. `check_order.py` pin bookkeeping rewritten to cover DHT22, RTC, OLED and SPI pins.
+### Notes
+- Remove the ZS-042 module's charging diode before fitting a CR2032 (or use a LIR2032).
+
 ## [0.6.2] - 2026-12-18
 ### Changed
 - `verify.sh` (gps profile) now proves the RTC is the clock: kernel set system time from rtc-rv3028

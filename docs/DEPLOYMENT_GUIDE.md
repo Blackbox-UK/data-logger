@@ -1,6 +1,6 @@
 # envlogger — Step-by-Step Deployment Guide
 
-**Firmware 0.6.2** · generated 2026-12-18 17:37 UTC. Companion to `BUILD_GUIDE.md` (design,
+**Firmware 0.6.3** · generated 2026-12-18 18:12 UTC. Companion to `BUILD_GUIDE.md` (design,
 pin-out, BOM, LED codes). This document is the *procedure*: follow it top to bottom on a
 bench with the laptop next to the Pi. Every script and configuration file it uses is
 printed in full in Appendix A, so the unit can be rebuilt from this document alone.
@@ -24,7 +24,7 @@ with WinSCP) for the command line. Linux/macOS users can use `scp`/`ssh` and the
 strong one — it is the only thing protecting the shell — and record it in your unit log.
 
 **Files to have in a folder on the laptop** (e.g. `Documents\envlogger\`)
-- `envlogger-0.6.2.tar.gz` — the release tarball. Transfer it **as one file**; do not unpack it
+- `envlogger-0.6.3.tar.gz` — the release tarball. Transfer it **as one file**; do not unpack it
   on Windows (that loses Linux permissions and can change line endings).
 - This guide.
 
@@ -72,6 +72,10 @@ Work with the Pi **unpowered**. Tick each line.
 8. ☐ DS18B20: red → 3V3 (pin 1), black → GND (pin 6), yellow → GPIO4 (pin 7).
 9. ☐ IMU (Grove): red → 5V (pin 2/4), black → GND (pin 14), white (SDA) → GPIO2 (pin 3),
    yellow (SCL) → GPIO3 (pin 5).
+9b. ☐ DS3231 RTC module: VCC → **3V3** (pin 17), GND → GND (pin 34), SDA → GPIO12 (pin 32),
+   SCL → GPIO13 (pin 33). **Before fitting a CR2032, remove the module's charging diode** (the
+   small SMD diode beside the 200 Ω resistor, next to the battery holder) — or fit a rechargeable LIR2032
+   and leave it. Do not wire it to the IMU's I2C pins: both are address 0x68.
 9a. ☐ DHT22: VCC (+) → 3V3 (pin 1), GND (−) → GND (pin 25), DATA → GPIO27 (pin 13).
    Bare 4-pin sensor: add 10 kΩ between DATA and 3V3 and leave the third pin unconnected.
    3-pin module board: the pull-up is already fitted. Mount it outside the enclosure.
@@ -118,12 +122,12 @@ On the laptop, open **Raspberry Pi Imager**.
 ## Part 4 — Install the software
 
 1. **Transfer the tarball with WinSCP**: in the right-hand pane you are in `/home/logger`. Drag
-   `envlogger-0.6.2.tar.gz` from the left pane (laptop) to the right pane. Transfer mode must be
+   `envlogger-0.6.3.tar.gz` from the left pane (laptop) to the right pane. Transfer mode must be
    *Binary* (WinSCP shows it in the transfer dialog). Wait for it to finish (~120 kB, instant).
 2. **Unpack and install** in the PuTTY window:
    ```
    pi$ sudo mkdir -p /opt/envlogger
-   pi$ sudo tar xzf ~/envlogger-0.6.2.tar.gz --strip-components=1 -C /opt/envlogger
+   pi$ sudo tar xzf ~/envlogger-0.6.3.tar.gz --strip-components=1 -C /opt/envlogger
    pi$ cd /opt/envlogger && sudo ./scripts/install.sh
    ```
    The installer prints a banner naming the wired interface and warning that the address becomes
@@ -148,10 +152,10 @@ On the laptop, open **Raspberry Pi Imager**.
 | 11 | `firewall` — Firewall, sysctl hardening, SSH settings | silent; `sshd -t` and `nft -c` validate the files; then the *Install complete* box |
 
 
-Linux/macOS alternative: `./scripts/deploy.sh envlogger.local envlogger-0.6.2.tar.gz` does
+Linux/macOS alternative: `./scripts/deploy.sh envlogger.local envlogger-0.6.3.tar.gz` does
 steps 1–2 in one go over `scp`/`ssh`.
 
-→ ends with a boxed **Install complete (v0.6.2). Now: sudo reboot** message. If you do not see it,
+→ ends with a boxed **Install complete (v0.6.3). Now: sudo reboot** message. If you do not see it,
 read `/var/log/envlogger/install.log` — the last lines say which step failed and why.
 
 **Important:** from the next reboot the Pi has the fixed address **192.168.7.1** and no
@@ -279,6 +283,8 @@ deployment log. To update software later: disable the overlay, reboot, update, r
 | Red ×3 | `pi$ i2cdetect -y 1` | 0x68 missing: IMU Grove wiring (white=SDA, yellow=SCL), 5V on red |
 | DHT22 columns empty / `verify.sh` DHT22 FAIL | `ls /sys/bus/iio/devices/*/name`; `dmesg | grep dht` | Overlay not loaded (reboot after install), DATA on wrong pin, missing 10 kΩ pull-up, lead too long. Occasional single failed reads are normal |
 | Red ×4 | `dmesg | tail` | Stick I/O errors — replace stick |
+| `verify.sh`: no `/dev/rtc0`, or two RTCs | `dmesg \| grep -i rtc`; `ls /dev/rtc*` | DS3231 wiring (3V3, SDA pin 32, SCL pin 33), or an old `i2c-rtc,rv3028` line left in config.txt |
+| Clock wrong after a long time off, `oscillator` / `low` in dmesg | battery | CR2032 flat, or never fitted; replace, then set from GPS/browser |
 | No DS18B20 (`ls /sys/bus/w1/devices` empty) | pull-up fitted? `config-envlogger.txt` included? | Check `grep include /boot/firmware/config.txt`; 4.7 kΩ to 3V3 on GPIO4 |
 | Yellow LED stays on (sysclock profile) | Time page: *clock has NOT been set* | Set the clock from the laptop (Part 7). Logging still works; note the time on the run sheet |
 | Session times look hours/days wrong | `meta.json` → `time_at_start.source` = `SYSCLOCK-UNSET` | Expected without GPS: run `tools/retime.py` with the run-sheet times |
@@ -313,7 +319,7 @@ manual steps.
 
 ---
 
-## Appendix A — Every script and configuration file (v0.6.2)
+## Appendix A — Every script and configuration file (v0.6.3)
 
 
 ### `scripts/install.sh`
@@ -342,6 +348,8 @@ AUDIT=/var/log/envlogger/audit.jsonl
 CFG=/etc/envlogger/envlogger.toml; [ -f $CFG ] || CFG="$HERE/config/envlogger.toml"
 PROFILE="$(python3 -c "import tomllib,sys;print('gps' if tomllib.load(open(sys.argv[1],'rb'))['gps']['enabled'] else 'sysclock')" "$CFG")"
 echo "Build profile: $PROFILE  (set [gps] enabled in $CFG to change)"
+read -r RTC_EN RTC_CHIP RTC_SDA RTC_SCL < <(python3 -c "import tomllib,sys;r=tomllib.load(open(sys.argv[1],'rb')).get('rtc',{});print(int(bool(r.get('enabled'))),r.get('chip','ds3231'),r.get('sda_gpio',12),r.get('scl_gpio',13))" "$CFG")
+echo "Battery RTC: $([ "$RTC_EN" = 1 ] && echo "$RTC_CHIP on GPIO$RTC_SDA/$RTC_SCL" || echo none)"
 # Detect the wired interface: never assume eth0 (Bookworm may use enx.../end0 names).
 IFACE="$(ip -o link show | awk -F': ' '$2 ~ /^(eth|en)/ {print $2; exit}')"
 [ -n "$IFACE" ] || { echo "ERROR: no wired Ethernet interface found (ip link)"; exit 1; }
@@ -368,10 +376,13 @@ step_install_packages(){
       python3-jinja2 exfatprogs nftables apache2-utils rsync dnsmasq
   if [ "$PROFILE" = gps ]; then
     apt-get install -y gpsd gpsd-clients chrony pps-tools python3-gps
-    apt-get purge -y fake-hwclock || true          # real RTC on the HAT
   else
-    apt-get install -y fake-hwclock                 # restores last-known time at boot (see docs/SOP_TIME.md)
     apt-get purge -y chrony gpsd 2>/dev/null || true
+  fi
+  if [ "$PROFILE" = gps ] || [ "$RTC_EN" = 1 ]; then
+    apt-get purge -y fake-hwclock || true          # a real RTC is the clock
+  else
+    apt-get install -y fake-hwclock                 # no RTC at all: restore last-known time at boot (docs/SOP_TIME.md)
   fi
   apt-get autoremove -y
 }
@@ -404,6 +415,12 @@ step_boot_config(){
   modprobe i2c-dev 2>/dev/null || true
   install -m 0644 "$HERE/system/config-envlogger.txt" $BOOT/config-envlogger.txt
   grep -q '^include config-envlogger.txt' $BOOT/config.txt || echo 'include config-envlogger.txt' >> $BOOT/config.txt
+  if [ "$RTC_EN" = 1 ]; then
+    sed "s/@CHIP@/$RTC_CHIP/g; s/@SDA@/$RTC_SDA/g; s/@SCL@/$RTC_SCL/g" "$HERE/system/config-envlogger-rtc.txt" > $BOOT/config-envlogger-rtc.txt
+    grep -q '^include config-envlogger-rtc.txt' $BOOT/config.txt || echo 'include config-envlogger-rtc.txt' >> $BOOT/config.txt
+  else
+    sed -i '/^include config-envlogger-rtc.txt/d' $BOOT/config.txt; rm -f $BOOT/config-envlogger-rtc.txt
+  fi
   if [ "$PROFILE" = gps ]; then
     install -m 0644 "$HERE/system/config-envlogger-gps.txt" $BOOT/config-envlogger-gps.txt
     grep -q '^include config-envlogger-gps.txt' $BOOT/config.txt || echo 'include config-envlogger-gps.txt' >> $BOOT/config.txt
@@ -425,10 +442,10 @@ step_time_services(){
     install -m 0644 "$HERE/system/chrony-envlogger.conf" /etc/chrony/conf.d/envlogger.conf
     systemctl disable gpsd.socket 2>/dev/null || true   # gpsd runs as a service with -n, not socket-activated
   else
-    # sysclock profile: fake-hwclock saves the time every hour and at shutdown; the daemon also
-    # saves it whenever the operator sets the clock from the web UI.
-    # Trixie splits the unit into -load / -save(+timer); older releases have fake-hwclock.service
-    systemctl enable fake-hwclock-load.service fake-hwclock-save.timer 2>/dev/null || systemctl enable fake-hwclock.service 2>/dev/null || true
+    if [ "$RTC_EN" != 1 ]; then
+      # no RTC: fake-hwclock saves the time hourly and at shutdown (Trixie: -load / -save(+timer) units)
+      systemctl enable fake-hwclock-load.service fake-hwclock-save.timer 2>/dev/null || systemctl enable fake-hwclock.service 2>/dev/null || true
+    fi
   fi
 }
 
@@ -558,8 +575,10 @@ if [ "$PROFILE" = gps ]; then
   for a in "42 GPS" "52 RTC"; do set -- $a; chk "I2C 0x$1 $2" "grep -qi ' $1' <<<'$i2c' || grep -q 'UU' <<<'$i2c'"; done
   chk "RTC device /dev/rtc0" "test -e /dev/rtc0"
   chk "RTC readable" "hwclock -r"
-  chk "system clock was set from the RTC at boot" "journalctl -b -k --no-pager | grep -qi 'rtc-rv3028.*setting system clock'"
-  chk "RTC voltage OK (no 'data is invalid')" "! journalctl -b -k --no-pager | grep -qi 'rv3028.*invalid'"
+  chk "system clock was set from the RTC at boot" "journalctl -b -k --no-pager | grep -qi 'rtc-\(ds3231\|ds1307\|rv3028\).*setting system clock'"
+  chk "RTC battery/oscillator OK" "! journalctl -b -k --no-pager | grep -qiE 'rtc-(ds3231|ds1307|rv3028).*(invalid|oscillator|low)'"
+  chk "exactly one RTC (/dev/rtc0 only)" "[ \$(ls /dev/rtc[0-9]* 2>/dev/null | wc -l) -eq 1 ]"
+  chk "RTC is the DS3231 on the GPIO bus" "grep -q ds3231 /sys/class/rtc/rtc0/name 2>/dev/null || grep -q ds3231 /sys/class/rtc/rtc0/device/name 2>/dev/null"
   chk "fake-hwclock absent (RTC is the clock)" "! dpkg -s fake-hwclock >/dev/null 2>&1"
   chk "chrony rtcsync configured" "grep -q '^rtcsync' /etc/chrony/conf.d/envlogger.conf"
   chk "PPS device /dev/pps0" "test -e /dev/pps0"
@@ -837,6 +856,16 @@ sbas = true                    # use SBAS differential corrections (EGNOS in the
 sbas_service = "auto"          # auto | egnos | waas | msas | gagan
 nav_rate_hz = 1
 
+[rtc]
+# Battery-backed DS3231 module on its own bit-banged I2C bus (it is at 0x68, the same address as the
+# IMU, so it cannot share bus 1). Becomes /dev/rtc0: kernel sets the clock from it at boot, chrony
+# rtcsync writes GPS time back, browser-set time is written at once. Fit a CR2032 and REMOVE the
+# module's charging diode (or use a LIR2032). The HAT's RV-3028 is then left unconfigured.
+enabled = true
+chip = "ds3231"
+sda_gpio = 12                  # pin 32
+scl_gpio = 13                  # pin 33
+
 [display]
 enabled = false                # 3.12" 256x64 SSD1322 OLED on SPI0 (MK2 - driver lands in 0.6.1)
 spi_port = 0
@@ -914,6 +943,14 @@ cmdport 323
 enable_uart=1
 dtoverlay=pps-gpio,gpiopin=18
 dtoverlay=i2c-rtc,rv3028,backup-switchover-mode=1
+```
+
+### `system/config-envlogger-rtc.txt`
+```
+# --- envlogger: battery-backed RTC on a bit-banged I2C bus (written by install.sh from [rtc]) ----
+# @CHIP@ at 0x68 on SDA GPIO@SDA@ / SCL GPIO@SCL@. Own bus because 0x68 is also the IMU on bus 1.
+[all]
+dtoverlay=i2c-rtc-gpio,@CHIP@,i2c_gpio_sda=@SDA@,i2c_gpio_scl=@SCL@,i2c_gpio_delay_us=2
 ```
 
 ### `system/config-envlogger.txt`

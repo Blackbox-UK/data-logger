@@ -1,6 +1,6 @@
 # Environmental Data Logger — Build Guide
 
-**Firmware version 0.6.2** · generated 2026-12-18 17:37 UTC from repository state.
+**Firmware version 0.6.3** · generated 2026-12-18 18:12 UTC from repository state.
 This document is regenerated on every release by `tools/release.sh`; do not edit by hand.
 Ordering of install steps and service start-up was verified by `tools/check_order.py`
 (OK; install order: install_packages -> create_users -> install_app -> boot_config -> time_services -> usb_automount -> sudoers -> web -> systemd_enable -> network_static -> firewall; service order: envlogger-gpsconf.service -> envlogger-usb.service -> envlogger.service -> envlogger-web.service).
@@ -17,6 +17,7 @@ Ordering of install steps and service start-up was verified by `tools/check_orde
 | Push button | yes | to GND | 17 (11) |
 | LEDs red / yellow / green / blue | yes | active high | 22/23/24/25 |
 | Uputronics GPS/RTC HAT | yes (MK2) | UART, PPS, I2C 0x42/0x52 | 14/15, 18 |
+| DS3231 RTC module (battery, CR2032) | yes | bit-banged I2C (0x68 — same as IMU, so own bus) | SDA 12 (32), SCL 13 (33) |
 | 3.12" 256×64 OLED (SSD1322, 4-wire SPI) | pins reserved — driver in 0.6.1 | SPI0 | MOSI 10, SCLK 11, CS 8, DC 5, RST 6 |
 | M5Stack ENV III (SHT30 + QMP6988) | no (optional) | I2C 0x44/0x70 | 2/3 |
 
@@ -43,6 +44,7 @@ LEDs (red, yellow, green, blue), a web interface on a fixed IP for setup and dow
 | LED yellow | 23 | 16 | 330 Ω → yellow LED anode; cathode → GND |
 | LED green | 24 | 18 | 330 Ω → green LED anode; cathode → GND |
 | LED blue | 25 | 22 | 330 Ω → blue LED anode; cathode → GND |
+| RTC SDA / SCL | 12 / 13 | 32 / 33 | DS3231 module, **3V3 supply**, its own pull-ups; charging diode removed for a CR2032 |
 | OLED SPI | 10 / 11 / 8 | 19 / 23 / 24 | MOSI / SCLK / CS (CE0) — SSD1322 module, 3V3 logic |
 | OLED DC / RST | 5 / 6 | 29 / 31 | data/command and reset |
 | Reserved | 0, 1 | 27, 28 | HAT ID EEPROM — leave unconnected |
@@ -81,6 +83,7 @@ button **RUN / STOP — hold 3 s to shut down** and the USB socket **ENVLOG exFA
 | 3 | DHT22 / AM2302 humidity-temperature sensor (3-pin module with pull-up, or bare sensor + 10 kΩ) | GPIO27 via kernel dht11 driver |
 | 4 | M5Stack 6-Axis IMU Unit (MPU6886) | I2C 0x68, Grove |
 | 5 | **MK2** Uputronics GPS/RTC Expansion Board (V6.x) | u-blox M8, RV-3028 RTC, PPS on GPIO18; stacks on the pass-through breakout with the 20 mm standoffs supplied. Needs #6 and #16 |
+| 5a | **MK2** DS3231 + AT24C32 RTC module (ZS-042 type) + CR2032 | Own bit-banged I2C bus on GPIO12/13 (0x68 clashes with the IMU). **Remove the charging diode** for a CR2032, or use a LIR2032. Years of holdover; the HAT's RV-3028 is left unused |
 | 5b | **MK2** 3.12" 256×64 OLED module, SSD1322, 4-wire SPI (e.g. "M312-25664-16" type, NHD-3.12-25664UC, DM-OLED312-640) | 7 wires: 3V3, GND, SCLK, MOSI, CS, DC, RST. Check BS0/BS1 set for 4-wire SPI |
 | 5a | *(optional, not fitted)* M5Stack ENV III Unit (SHT30 + QMP6988) | `[env3] enabled = true` adds humidity/pressure on I2C 0x44/0x70 |
 
@@ -99,7 +102,6 @@ button **RUN / STOP — hold 3 s to shut down** and the USB socket **ENVLOG exFA
 | 15 | Panel-mount RJ45 (IP67) and USB-A (IP67) couplers | Laptop connection and stick access without opening the box | 1 each |
 | 16 | **MK2** Panel-mount SMA bulkhead | | 1 |
 | 17 | Power: official 5.1 V 3 A USB-C PSU **or** 9–36 V → 5 V 3 A buck converter + panel-mount USB-C / screw terminals | Field power from vehicle/plant supply | 1 |
-| 18a | Optional (sysclock profile): RV-3028 RTC breakout on I2C 0x52 | Removes the need for the operator time note. Do **not** use DS3231/PCF8523 (0x68 clashes with the IMU) | 1 |
 | 18 | Optional: UPS HAT/PiJuice-style supercap board or small 12 V SLA + buck | Clean shutdown on power loss (otherwise rely on read-only root) | 1 |
 | 19 | M2.5 standoffs and screws (enclosure mounting; 11 mm set for the GPS HAT later) | | kit |
 | 20 | Passive heatsink for the Pi 3B+ SoC | Enclosure has no airflow | 1 |
@@ -256,7 +258,8 @@ ext4 journal. Record the choice in the change log.
 ## 4. Service start-up order
 Derived from the `After=`/`Requires=` declarations in `system/*.service` and checked for
 cycles. Kernel overlays (I2C, 1-Wire, PPS, RTC) load before user space; the kernel sets the
-system clock from the RV-3028 RTC at boot, so timestamps are always at least RTC-quality.
+system clock from the battery-backed DS3231 at boot, so timestamps are always at least RTC-quality
+(the HAT's supercap RV-3028 is left unbound — one RTC, no probe-order ambiguity).
 
 ```mermaid
 flowchart LR
@@ -384,8 +387,13 @@ ODR period relative to each other.
   visible in the web UI, verifiable with `python3 -m envlogger.audit <file> verify`).
 
 ## 7. Changelog (this release)
-## [0.6.2] - 2026-12-18
-### Changed
-- `verify.sh` (gps profile) now proves the RTC is the clock: kernel set system time from rtc-rv3028
-  at boot, no low-voltage warning, `fake-hwclock` not installed, chrony `rtcsync` present.
-  `GPS_FIRST_BOOT.md` §2a explains the RTC/chrony/browser relationship.
+## [0.6.3] - 2026-12-18
+### Added
+- Battery-backed **DS3231** RTC module as the single system RTC (`[rtc]` section): bit-banged I2C on
+  GPIO12/13 via `i2c-rtc-gpio` (it is 0x68, the IMU's address, so it cannot share bus 1). Installer
+  writes `config-envlogger-rtc.txt` from the config and removes `fake-hwclock` whenever an RTC exists;
+  the HAT's RV-3028 is no longer bound (one RTC, no probe-order ambiguity). CR2032 holdover: years.
+- `verify.sh`: exactly one RTC, it is the DS3231, kernel set the clock from it, no oscillator/low
+  warnings. `check_order.py` pin bookkeeping rewritten to cover DHT22, RTC, OLED and SPI pins.
+### Notes
+- Remove the ZS-042 module's charging diode before fitting a CR2032 (or use a LIR2032).

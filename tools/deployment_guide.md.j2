@@ -77,6 +77,10 @@ Work with the Pi **unpowered**. Tick each line.
 8. ☐ DS18B20: red → 3V3 (pin 1), black → GND (pin 6), yellow → GPIO4 (pin 7).
 9. ☐ IMU (Grove): red → 5V (pin 2/4), black → GND (pin 14), white (SDA) → GPIO2 (pin 3),
    yellow (SCL) → GPIO3 (pin 5).{% if cfg.env3.enabled %} ENV III in parallel via the hub.{% endif %}
+9b. ☐ DS3231 RTC module: VCC → **3V3** (pin 17), GND → GND (pin 34), SDA → GPIO{{ cfg.rtc.sda_gpio }} (pin {{ pin(cfg.rtc.sda_gpio) }}),
+   SCL → GPIO{{ cfg.rtc.scl_gpio }} (pin {{ pin(cfg.rtc.scl_gpio) }}). **Before fitting a CR2032, remove the module's charging diode** (the
+   small SMD diode beside the 200 Ω resistor, next to the battery holder) — or fit a rechargeable LIR2032
+   and leave it. Do not wire it to the IMU's I2C pins: both are address 0x68.
 9a. ☐ DHT22: VCC (+) → 3V3 (pin 1), GND (−) → GND (pin 25), DATA → GPIO{{ cfg.dht22.gpio }} (pin {{ pin(cfg.dht22.gpio) }}).
    Bare 4-pin sensor: add 10 kΩ between DATA and 3V3 and leave the third pin unconnected.
    3-pin module board: the pull-up is already fitted. Mount it outside the enclosure.
@@ -268,6 +272,8 @@ deployment log. To update software later: disable the overlay, reboot, update, r
 | Red ×3 | `pi$ i2cdetect -y 1` | 0x68 missing: IMU Grove wiring (white=SDA, yellow=SCL), 5V on red |
 | DHT22 columns empty / `verify.sh` DHT22 FAIL | `ls /sys/bus/iio/devices/*/name`; `dmesg | grep dht` | Overlay not loaded (reboot after install), DATA on wrong pin, missing 10 kΩ pull-up, lead too long. Occasional single failed reads are normal |
 | Red ×4 | `dmesg | tail` | Stick I/O errors — replace stick |
+| `verify.sh`: no `/dev/rtc0`, or two RTCs | `dmesg \| grep -i rtc`; `ls /dev/rtc*` | DS3231 wiring (3V3, SDA pin 32, SCL pin 33), or an old `i2c-rtc,rv3028` line left in config.txt |
+| Clock wrong after a long time off, `oscillator` / `low` in dmesg | battery | CR2032 flat, or never fitted; replace, then set from GPS/browser |
 | No DS18B20 (`ls /sys/bus/w1/devices` empty) | pull-up fitted? `config-envlogger.txt` included? | Check `grep include /boot/firmware/config.txt`; 4.7 kΩ to 3V3 on GPIO4 |
 | Yellow LED stays on (sysclock profile) | Time page: *clock has NOT been set* | Set the clock from the laptop (Part 7). Logging still works; note the time on the run sheet |
 | Session times look hours/days wrong | `meta.json` → `time_at_start.source` = `SYSCLOCK-UNSET` | Expected without GPS: run `tools/retime.py` with the run-sheet times |

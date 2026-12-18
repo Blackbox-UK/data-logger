@@ -1,0 +1,4 @@
+# --- envlogger: battery-backed RTC on a bit-banged I2C bus (written by install.sh from [rtc]) ----
+# @CHIP@ at 0x68 on SDA GPIO@SDA@ / SCL GPIO@SCL@. Own bus because 0x68 is also the IMU on bus 1.
+[all]
+dtoverlay=i2c-rtc-gpio,@CHIP@,i2c_gpio_sda=@SDA@,i2c_gpio_scl=@SCL@,i2c_gpio_delay_us=2

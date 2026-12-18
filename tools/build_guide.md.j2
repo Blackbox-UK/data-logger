@@ -17,6 +17,7 @@ Ordering of install steps and service start-up was verified by `tools/check_orde
 | Push button | yes | to GND | {{ cfg.gpio.button }} ({{ pin(cfg.gpio.button) }}) |
 | LEDs red / yellow / green / blue | yes | active high | {{ cfg.gpio.led_red }}/{{ cfg.gpio.led_yellow }}/{{ cfg.gpio.led_green }}/{{ cfg.gpio.led_blue }} |
 | Uputronics GPS/RTC HAT | {{ "yes (MK2)" if profile == "gps" else "no — pins reserved" }} | UART, PPS, I2C 0x42/0x52 | 14/15, 18 |
+| DS3231 RTC module (battery, CR2032) | {{ "yes" if cfg.rtc.enabled else "no" }} | bit-banged I2C (0x68 — same as IMU, so own bus) | SDA {{ cfg.rtc.sda_gpio }} ({{ pin(cfg.rtc.sda_gpio) }}), SCL {{ cfg.rtc.scl_gpio }} ({{ pin(cfg.rtc.scl_gpio) }}) |
 | 3.12" 256×64 OLED (SSD1322, 4-wire SPI) | {{ "yes" if cfg.display.enabled else "pins reserved — driver in 0.6.1" }} | SPI0 | MOSI 10, SCLK 11, CS 8, DC {{ cfg.display.gpio_dc }}, RST {{ cfg.display.gpio_rst }} |
 | M5Stack ENV III (SHT30 + QMP6988) | {{ "yes" if cfg.env3.enabled else "no (optional)" }} | I2C 0x44/0x70 | 2/3 |
 
@@ -44,6 +45,7 @@ LEDs (red, yellow, green, blue), a web interface on a fixed IP for setup and dow
 | LED yellow | {{ cfg.gpio.led_yellow }} | {{ pin(cfg.gpio.led_yellow) }} | 330 Ω → yellow LED anode; cathode → GND |
 | LED green | {{ cfg.gpio.led_green }} | {{ pin(cfg.gpio.led_green) }} | 330 Ω → green LED anode; cathode → GND |
 | LED blue | {{ cfg.gpio.led_blue }} | {{ pin(cfg.gpio.led_blue) }} | 330 Ω → blue LED anode; cathode → GND |
+| RTC SDA / SCL | {{ cfg.rtc.sda_gpio }} / {{ cfg.rtc.scl_gpio }} | {{ pin(cfg.rtc.sda_gpio) }} / {{ pin(cfg.rtc.scl_gpio) }} | DS3231 module, **3V3 supply**, its own pull-ups; charging diode removed for a CR2032 |
 | OLED SPI | 10 / 11 / 8 | 19 / 23 / 24 | MOSI / SCLK / CS (CE0) — SSD1322 module, 3V3 logic |
 | OLED DC / RST | {{ cfg.display.gpio_dc }} / {{ cfg.display.gpio_rst }} | {{ pin(cfg.display.gpio_dc) }} / {{ pin(cfg.display.gpio_rst) }} | data/command and reset |
 | Reserved | 0, 1 | 27, 28 | HAT ID EEPROM — leave unconnected |
@@ -92,7 +94,8 @@ Steps are listed in dependency order. Steps marked **(automated)** are performed
 ## 4. Service start-up order
 Derived from the `After=`/`Requires=` declarations in `system/*.service` and checked for
 cycles. {% if profile == "gps" %}Kernel overlays (I2C, 1-Wire, PPS, RTC) load before user space; the kernel sets the
-system clock from the RV-3028 RTC at boot, so timestamps are always at least RTC-quality.{% else %}Kernel overlays (I2C, 1-Wire) load before user space; `fake-hwclock` restores the last saved
+system clock from the battery-backed DS3231 at boot, so timestamps are always at least RTC-quality
+(the HAT's supercap RV-3028 is left unbound — one RTC, no probe-order ambiguity).{% else %}Kernel overlays (I2C, 1-Wire) load before user space; `fake-hwclock` restores the last saved
 time early in boot, so timestamps are monotonic and "recent" but not absolute (see SOP). gpsd
 and chrony are not installed in this profile; the `After=` references to them are inert.{% endif %}
 

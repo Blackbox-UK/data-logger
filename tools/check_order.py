@@ -100,11 +100,25 @@ def check_consistency(problems):
         if not (ROOT / "system" / u).exists(): problems.append(f"udev references missing unit {u}")
     cfg = tomllib.loads((ROOT / "config/envlogger.toml").read_text())
     boot = (ROOT / "system/config-envlogger.txt").read_text() + (ROOT / "system/config-envlogger-gps.txt").read_text()
+    # the RTC fragment is templated; substitute so its pins count as reserved
+    rtc = (ROOT / "system/config-envlogger-rtc.txt").read_text().replace("@SDA@", str(cfg["rtc"]["sda_gpio"])).replace("@SCL@", str(cfg["rtc"]["scl_gpio"]))
+    boot += rtc.replace("i2c_gpio_sda=", "gpiopin=").replace("i2c_gpio_scl=", "gpiopin=")
     names = ("button", "led_red", "led_yellow", "led_green", "led_blue")
-    used = {cfg["gpio"][k] for k in names}
-    if len(used) != len(names): problems.append("envlogger.toml assigns the same GPIO to two of button/LEDs")
-    reserved = {2, 3, 14, 15, 18, 0, 1} | {int(x) for x in re.findall(r"gpiopin=(\d+)", boot)}
-    for g in used & reserved: problems.append(f"GPIO{g} is used by both envlogger.toml and a boot overlay/HAT")
+    pins = {k: cfg["gpio"][k] for k in names}
+    pins.update({"dht22": cfg["dht22"]["gpio"], "rtc_sda": cfg["rtc"]["sda_gpio"], "rtc_scl": cfg["rtc"]["scl_gpio"],
+                 "oled_dc": cfg["display"]["gpio_dc"], "oled_rst": cfg["display"]["gpio_rst"]})
+    seen = {}
+    for n, g in pins.items():
+        if g in seen: problems.append(f"GPIO{g} assigned to both {seen[g]} and {n} in envlogger.toml")
+        seen[g] = n
+    # pins owned by buses/HAT: I2C1, UART, PPS, HAT EEPROM, SPI0 (OLED), plus every overlay gpiopin= in the
+    # boot fragments. The DHT22 and RTC pins appear in both the TOML and an overlay on purpose.
+    hat_or_bus = {0, 1, 2, 3, 8, 9, 10, 11, 14, 15, 18}
+    overlay_pins = {int(x) for x in re.findall(r"gpiopin=(\d+)", boot)} | {cfg["rtc"]["sda_gpio"], cfg["rtc"]["scl_gpio"]}
+    declared_twice_ok = {cfg["dht22"]["gpio"], cfg["rtc"]["sda_gpio"], cfg["rtc"]["scl_gpio"]}
+    for n, g in pins.items():
+        if g in hat_or_bus: problems.append(f"GPIO{g} ({n}) is a bus/HAT pin")
+        if g in overlay_pins and g not in declared_twice_ok: problems.append(f"GPIO{g} ({n}) is also claimed by a boot overlay")
     if "gpiopin=18" not in boot: problems.append("pps-gpio overlay must use GPIO18 (HAT time pulse)")
     m = re.search(r"dtoverlay=dht11,gpiopin=(\d+)", boot)
     if cfg["dht22"]["enabled"] and (not m or int(m.group(1)) != cfg["dht22"]["gpio"]):

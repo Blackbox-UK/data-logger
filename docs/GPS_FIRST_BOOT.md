@@ -21,11 +21,11 @@ installs the UART/PPS/RTC overlays, drops the serial console, and enables
 from the config file (constellations, SBAS, rate) and records the result in the audit log.
 
 ## 2a. The clock
-MK2 has no `fake-hwclock`: the HAT's RV-3028 is `/dev/rtc0`, the kernel sets the system clock from
-it at boot, chrony writes GPS time back into it every 11 minutes (`rtcsync`), and a browser-set time
-is written to it at once. `verify.sh` proves each of these. After weeks unpowered the supercaps can
-run down; the kernel then logs `Voltage low, data is invalid` and the unit boots with a wrong clock
-until GPS locks or you set it from the browser — normal, and the audit log shows which happened.
+MK2 has no `fake-hwclock`: the battery-backed **DS3231** (own I2C bus, GPIO12/13) is `/dev/rtc0`; the
+kernel sets the system clock from it at boot, chrony writes GPS time back every 11 minutes
+(`rtcsync`), and a browser-set time is written at once. `verify.sh` proves each of these and that it
+is the *only* RTC — the HAT's supercap RV-3028 is deliberately not bound. Holdover is the CR2032:
+years. If the kernel ever logs an oscillator-stop / low-voltage message the cell is flat.
 
 ## 3. What to expect at power-up
 | When | What | Light |
@@ -58,7 +58,7 @@ the module name and `SBAS Enabled`. **Time** page: source `GPS+PPS`, then *Write
 | gpsd garbage | `gpsmon /dev/ttyAMA0` | baud: V6 boards 115200, older 9600 → `-s` in `/etc/default/gpsd` |
 | gpsconf `failed` in audit | `journalctl -u envlogger-gpsconf -b` | receiver not answering in 90 s; `sudo systemctl start envlogger-gpsconf` to retry |
 | Corrections never `DGPS/SBAS` | GPS page → SBAS satellite visible? | EGNOS sats are geostationary, low in the south from the UK — needs a southern sky view; takes 1–3 min after fix |
-| `Voltage low, data is invalid` in dmesg | first power-up, empty supercaps | normal once; write the RTC after lock |
+| RTC `oscillator stop` / `low` in dmesg | CR2032 flat or missing | fit/replace the cell; set time from GPS or browser |
 | chrony never shows PPS | `ppstest /dev/pps0`; 12.5 min elapsed? | leap-second wait, or antenna |
 
 ## 6. Record it

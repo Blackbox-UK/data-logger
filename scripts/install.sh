@@ -22,6 +22,8 @@ AUDIT=/var/log/envlogger/audit.jsonl
 CFG=/etc/envlogger/envlogger.toml; [ -f $CFG ] || CFG="$HERE/config/envlogger.toml"
 PROFILE="$(python3 -c "import tomllib,sys;print('gps' if tomllib.load(open(sys.argv[1],'rb'))['gps']['enabled'] else 'sysclock')" "$CFG")"
 echo "Build profile: $PROFILE  (set [gps] enabled in $CFG to change)"
+read -r RTC_EN RTC_CHIP RTC_SDA RTC_SCL < <(python3 -c "import tomllib,sys;r=tomllib.load(open(sys.argv[1],'rb')).get('rtc',{});print(int(bool(r.get('enabled'))),r.get('chip','ds3231'),r.get('sda_gpio',12),r.get('scl_gpio',13))" "$CFG")
+echo "Battery RTC: $([ "$RTC_EN" = 1 ] && echo "$RTC_CHIP on GPIO$RTC_SDA/$RTC_SCL" || echo none)"
 # Detect the wired interface: never assume eth0 (Bookworm may use enx.../end0 names).
 IFACE="$(ip -o link show | awk -F': ' '$2 ~ /^(eth|en)/ {print $2; exit}')"
 [ -n "$IFACE" ] || { echo "ERROR: no wired Ethernet interface found (ip link)"; exit 1; }
@@ -48,10 +50,13 @@ step_install_packages(){
       python3-jinja2 exfatprogs nftables apache2-utils rsync dnsmasq
   if [ "$PROFILE" = gps ]; then
     apt-get install -y gpsd gpsd-clients chrony pps-tools python3-gps
-    apt-get purge -y fake-hwclock || true          # real RTC on the HAT
   else
-    apt-get install -y fake-hwclock                 # restores last-known time at boot (see docs/SOP_TIME.md)
     apt-get purge -y chrony gpsd 2>/dev/null || true
+  fi
+  if [ "$PROFILE" = gps ] || [ "$RTC_EN" = 1 ]; then
+    apt-get purge -y fake-hwclock || true          # a real RTC is the clock
+  else
+    apt-get install -y fake-hwclock                 # no RTC at all: restore last-known time at boot (docs/SOP_TIME.md)
   fi
   apt-get autoremove -y
 }
@@ -84,6 +89,12 @@ step_boot_config(){
   modprobe i2c-dev 2>/dev/null || true
   install -m 0644 "$HERE/system/config-envlogger.txt" $BOOT/config-envlogger.txt
   grep -q '^include config-envlogger.txt' $BOOT/config.txt || echo 'include config-envlogger.txt' >> $BOOT/config.txt
+  if [ "$RTC_EN" = 1 ]; then
+    sed "s/@CHIP@/$RTC_CHIP/g; s/@SDA@/$RTC_SDA/g; s/@SCL@/$RTC_SCL/g" "$HERE/system/config-envlogger-rtc.txt" > $BOOT/config-envlogger-rtc.txt
+    grep -q '^include config-envlogger-rtc.txt' $BOOT/config.txt || echo 'include config-envlogger-rtc.txt' >> $BOOT/config.txt
+  else
+    sed -i '/^include config-envlogger-rtc.txt/d' $BOOT/config.txt; rm -f $BOOT/config-envlogger-rtc.txt
+  fi
   if [ "$PROFILE" = gps ]; then
     install -m 0644 "$HERE/system/config-envlogger-gps.txt" $BOOT/config-envlogger-gps.txt
     grep -q '^include config-envlogger-gps.txt' $BOOT/config.txt || echo 'include config-envlogger-gps.txt' >> $BOOT/config.txt
@@ -105,10 +116,10 @@ step_time_services(){
     install -m 0644 "$HERE/system/chrony-envlogger.conf" /etc/chrony/conf.d/envlogger.conf
     systemctl disable gpsd.socket 2>/dev/null || true   # gpsd runs as a service with -n, not socket-activated
   else
-    # sysclock profile: fake-hwclock saves the time every hour and at shutdown; the daemon also
-    # saves it whenever the operator sets the clock from the web UI.
-    # Trixie splits the unit into -load / -save(+timer); older releases have fake-hwclock.service
-    systemctl enable fake-hwclock-load.service fake-hwclock-save.timer 2>/dev/null || systemctl enable fake-hwclock.service 2>/dev/null || true
+    if [ "$RTC_EN" != 1 ]; then
+      # no RTC: fake-hwclock saves the time hourly and at shutdown (Trixie: -load / -save(+timer) units)
+      systemctl enable fake-hwclock-load.service fake-hwclock-save.timer 2>/dev/null || systemctl enable fake-hwclock.service 2>/dev/null || true
+    fi
   fi
 }
 
