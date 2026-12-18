@@ -11,10 +11,11 @@
 | **CLOCK NOT SET** (yellow) steady | MK2: no GPS lock yet. MK1: clock not set since power-on | MK2: wait outdoors (1 min for green, up to 12 for PPS). MK1: fine to log — **write the time on the run sheet** |
 | **LOGGING** (blue) heartbeat — a blink every second | Recording | Leave it alone. Do not remove the stick or the power |
 | **LOGGING** (blue) heartbeat with a yellow blink after each | Recording, clock not set | As above — your written times matter |
-| **FAULT** (red) 1 flash, pause | No memory stick found | Insert a stick labelled ENVLOG (exFAT) |
-| **FAULT** (red) 2 flashes, pause | Stick full — logging has stopped and closed its files | Swap the stick; press to start again (note the time) |
-| **FAULT** (red) 3 flashes, pause | Motion sensor (IMU) not answering | Check the IMU lead at both ends; see SOP §9 |
-| **FAULT** (red) 4 flashes, pause | Cannot write to the stick | Swap the stick |
+| **FAULT** (red) 1 flash, pause | Storage: no stick, wrong label, full, write error | The display shows the exact code (E1x); insert / reformat / swap the stick |
+| **FAULT** (red) 2 flashes | Sensor: IMU not found / I2C bus missing | Check the IMU lead; display shows E2x |
+| **FAULT** (red) 3 flashes | Time | Set the clock from the browser or wait for GPS |
+| **FAULT** (red) 4 flashes | GPS: gpsd or receiver not responding (logging still allowed) | Check HAT seating / antenna; display shows E4x |
+| **FAULT** (red) 5 flashes | System: power, GPIO, internal error | Display shows E5x; see the web Status page |
 | **FAULT** (red) slow steady blink | Internal software fault | Power-cycle once; if it repeats, maintainer |
 
 **Combinations** (two or more lights together)
@@ -26,6 +27,10 @@
 | **All four steady** | Shutting down | Wait 20 s, then remove power |
 
 Rule of thumb: a **steady** light is a state you can act on; a **flashing** light is the unit busy or unhappy — wait or read the count.
+
+**The display says it in words.** MK2 has a small screen: READY shows the clock and time source; a fault shows
+`FAULT E21 IMU NOT FOUND` and what to check; warnings that don't stop logging scroll along the bottom line.
+The full list of codes is in `FAULT_CODES.md` (also on the web page under *Fault codes*).
 
 ## The button
 Panel label: **RUN / STOP — hold 3 s to shut down**

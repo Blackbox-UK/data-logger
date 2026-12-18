@@ -9,6 +9,14 @@ import sys, time
 from . import config as cfgmod, ubx
 from .audit import Audit
 
+def _write_status(cfg, ok, detail):
+    import json, os
+    p = os.path.join(os.path.dirname(cfg["control"]["socket"]), "gpsconf.json")
+    try:
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "w") as f: json.dump({"ok": ok, "detail": detail, "ts": time.time()}, f)
+    except OSError: pass
+
 def main():
     cfg = cfgmod.load()
     if not cfg["gps"]["enabled"]:
@@ -21,9 +29,10 @@ def main():
         time.sleep(5)
     else:
         audit.record("gpsconf", "receiver_config", {"error": "receiver not answering via gpsd"}, "failed")
-        print("receiver not answering"); return 0
+        _write_status(cfg, False, "receiver not answering via gpsd"); print("receiver not answering"); return 0
     ok, detail = ubx.apply(cfg["gps"], save=True)
     audit.record("gpsconf", "receiver_config", {"module": v["module"], "firmware": v["firmware"], **detail}, "ok" if ok else "failed")
+    _write_status(cfg, ok, detail.get("out", "")[-200:])
     print("applied" if ok else "apply FAILED", detail["wanted"], "->", detail["readback"], "sbas", detail["sbas_readback"])
     return 0
 

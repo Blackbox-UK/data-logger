@@ -10,6 +10,9 @@
 {% if st.gps_enabled %}<div class="card"><h3>GPS</h3><p>fix <b>{{ st.gps.fix }}</b> &middot; sats {{ st.gps.sats_used }}/{{ st.gps.sats_seen }} &middot; hdop {{ st.gps.hdop }}{% if st.gps.stale %} &middot; <span class="err">stale</span>{% endif %}</p>
 <p>Position logging: <b>{{ "ON" if st.settings["logging.position_logging"] else "OFF" }}</b>{% if st.gps.lat %} &middot; {{ st.gps.lat }}, {{ st.gps.lon }}{% endif %}</p></div>{% endif %}
 <div class="card"><h3>System</h3><p>CPU {{ st.cpu_temp_c }} &deg;C &middot; throttled {{ st.throttled }} &middot; up {{ (st.uptime_s // 60)|int }} min</p>
+{% if st.faults %}<div class="card"><h3>Active faults</h3><table><tr><th>Code</th><th>Class</th><th>Text</th><th>Detail</th></tr>
+{% for f in st.faults %}<tr class="f-{{ f.class }}"><td><b>{{ f.code }}</b></td><td>{{ f.class }}</td><td>{{ f.text }}</td><td class="muted">{{ f.detail }}</td></tr>{% endfor %}</table>
+<p class="muted">Codes: <a href="/docs/faults">Fault codes</a>. Red LED flashes = first digit.</p></div>{% endif %}
 {% if st.button_error %}<p class="err">Button disabled: {{ st.button_error }}</p>{% endif %}
 {% if st.led_error %}<p class="err">Status LEDs disabled: {{ st.led_error }}</p>{% endif %}
 {% if st.sensor_errors %}<p class="err">Sensor warnings: {{ st.sensor_errors|join('; ') }}</p>{% endif %}</div>

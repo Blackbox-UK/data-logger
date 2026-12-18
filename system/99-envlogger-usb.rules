@@ -3,3 +3,5 @@ ACTION=="add", SUBSYSTEM=="block", ENV{ID_FS_LABEL}=="ENVLOG", ENV{ID_FS_TYPE}==
 ACTION=="remove", SUBSYSTEM=="block", ENV{ID_FS_LABEL}=="ENVLOG", RUN+="/usr/bin/systemctl --no-block stop envlogger-usb.service"
 # Let the envlogger group set DS18B20 resolution
 SUBSYSTEM=="w1", ATTR{resolution}=="?*", RUN+="/bin/chgrp envlogger /sys%p/resolution", RUN+="/bin/chmod g+w /sys%p/resolution"
+# SPI device for the OLED
+SUBSYSTEM=="spidev", GROUP="spi", MODE="0660"

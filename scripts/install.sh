@@ -47,7 +47,7 @@ step_install_packages(){
   export DEBIAN_FRONTEND=noninteractive
   apt-get update || log "apt-get update failed (no internet? fine for a re-run) - using cached package lists"
   apt-get install -y i2c-tools nginx-light gunicorn python3-flask python3-smbus2 python3-gpiozero python3-lgpio \
-      python3-jinja2 exfatprogs nftables apache2-utils rsync dnsmasq
+      python3-jinja2 exfatprogs nftables apache2-utils rsync dnsmasq python3-venv python3-pil python3-spidev fonts-dejavu-core
   if [ "$PROFILE" = gps ]; then
     apt-get install -y gpsd gpsd-clients chrony pps-tools python3-gps
   else
@@ -61,11 +61,22 @@ step_install_packages(){
   apt-get autoremove -y
 }
 
+step_display_venv(){
+  # luma.oled is not packaged by Debian. A venv that can still see the system packages
+  # (smbus2, gpiozero, lgpio, PIL, spidev) keeps pip out of the system Python.
+  [ -d /opt/envlogger-venv ] || python3 -m venv --system-site-packages /opt/envlogger-venv
+  /opt/envlogger-venv/bin/pip install --quiet --upgrade "luma.oled>=3.12" "rpi-lgpio" 2>&1 | tail -2 \
+    || log "pip install of luma.oled failed (no internet?) - display will report E55 until installed"
+  chown -R root:root /opt/envlogger-venv
+}
+
 step_create_users(){
   getent group envlogger >/dev/null || groupadd --system envlogger
   getent group i2c >/dev/null || groupadd --system i2c
   getent group gpio >/dev/null || groupadd --system gpio
+  getent group spi >/dev/null || groupadd --system spi
   id envlogger &>/dev/null || useradd --system --gid envlogger --groups i2c,gpio,dialout --home /var/lib/envlogger --shell /usr/sbin/nologin envlogger
+  usermod -aG spi,systemd-journal envlogger
   id envlogger-web &>/dev/null || useradd --system --gid envlogger --home /nonexistent --shell /usr/sbin/nologin envlogger-web
   usermod -aG envlogger www-data
 }
@@ -201,6 +212,7 @@ run_step(){ log "step: $1"; "step_$1"; audit "install_step" "{\"step\":\"$1\",\"
 
 audit "install_begin" "{\"version\":\"$VERSION\"}"
 run_step install_packages
+run_step display_venv
 run_step create_users
 run_step install_app
 run_step boot_config

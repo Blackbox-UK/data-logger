@@ -8,6 +8,26 @@ Operational change log (deployments, firmware versions, settings used, sticks) b
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-18
+### Added
+- **Fault registry** (`envlogger/faults.py`): 26 coded conditions E10–E56 in five categories with
+  FAULT/WARN/INFO classes; one active set drives the LED, OLED, web Status page, `events.log` and the
+  audit log. Category-1/2/5 FAULTs block a session; category 4 (GPS) does not. `docs/FAULT_CODES.md`
+  is generated from the table.
+- **OLED display driver** (`envlogger/display.py`, luma.oled SSD1322 over SPI0, DC GPIO5, RES GPIO6):
+  BOOT / READY (large UTC clock, time source, GPS, USB) / LOGGING (session, elapsed, rows, peak g) /
+  STOPPING / SAFE TO REMOVE / SHUTDOWN / FAULT (code, text, hint, cycling) screens; WARN/INFO ticker;
+  contrast dim after idle and 1-px drift. Runs from `/opt/envlogger-venv` (new `display_venv` install
+  step); the daemon is unaffected if the display fails (E55).
+- `dtparam=spi=on`; `spi` group and `/dev/spidev0.*` for the daemon; `fonts-dejavu-core`.
+### Changed
+- **Red LED now flashes the fault category** (1 storage · 2 sensors · 3 time · 4 GPS · 5 system)
+  instead of the four MK1 codes. Quick Start, SOP and label card text updated.
+- Sensor warnings (DS18B20/DHT22 missing) no longer delay READY at boot; only blocking faults retry.
+- Daemon threads are guarded: an unhandled exception raises E53 and stops the session cleanly.
+### Notes
+- Display and fault logic verified with the luma emulator; first run on the real OLED pending.
+
 ## [0.6.5] - 2026-12-18
 ### Changed
 - Wiring guide / BOM for the SSD1322 OLED from the module as actually supplied: 16-pin header map

@@ -20,11 +20,12 @@ PATTERNS = {
     "stopping":      [("magenta", 0.2), ("off", 0.2)],               # red+blue flash: flushing/unmounting
     "safe_remove":   [("cyan", 0.5), ("off", 0.5)],                  # green+blue flash: safe to pull the stick
     "shutdown":      [("white", 1.0)],                               # all four steady
-    # Error codes: red blinks, count = code, then pause
-    "err_no_usb":    [("red", 0.2), ("off", 0.2)] * 1 + [("off", 1.2)],
-    "err_usb_full":  [("red", 0.2), ("off", 0.2)] * 2 + [("off", 1.2)],
-    "err_sensor":    [("red", 0.2), ("off", 0.2)] * 3 + [("off", 1.2)],
-    "err_write":     [("red", 0.2), ("off", 0.2)] * 4 + [("off", 1.2)],
+    # Fault categories (see faults.py): red flashes = category digit, then pause
+    "err_cat1":      [("red", 0.2), ("off", 0.2)] * 1 + [("off", 1.2)],   # storage
+    "err_cat2":      [("red", 0.2), ("off", 0.2)] * 2 + [("off", 1.2)],   # sensors
+    "err_cat3":      [("red", 0.2), ("off", 0.2)] * 3 + [("off", 1.2)],   # time
+    "err_cat4":      [("red", 0.2), ("off", 0.2)] * 4 + [("off", 1.2)],   # GPS
+    "err_cat5":      [("red", 0.2), ("off", 0.2)] * 5 + [("off", 1.2)],   # system
     "err_internal":  [("red", 0.5), ("off", 0.5)],
 }
 

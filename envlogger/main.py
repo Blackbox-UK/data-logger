@@ -4,7 +4,7 @@ States: INIT -> READY | ERROR -> LOGGING -> STOPPING -> READY ; any -> SHUTDOWN
 """
 import logging, math, os, queue, signal, socket, subprocess, sys, threading, time
 
-from . import __version__, config as cfgmod, priv, storage, timesync, ubx
+from . import __version__, config as cfgmod, priv, storage, timesync, ubx, faults
 from .audit import Audit
 from .button import ControlButton
 from .control import ControlServer
@@ -55,6 +55,7 @@ class Daemon:
         self.lock = threading.RLock()
         self.stop_event = threading.Event()
         self.audit = Audit(self.cfg["control"]["audit_log"])
+        self.faults = faults.FaultRegistry(on_change=self._fault_changed)
         self.timemon = timesync.TimeMonitor()
         g = self.cfg["gpio"]
         self.led = StatusLED(g["led_red"], g["led_yellow"], g["led_green"], g["led_blue"], g["led_active_high"]); self.led.start()
@@ -66,6 +67,11 @@ class Daemon:
         self.sensor_errors = {}
         self.threads = []
         self.control = ControlServer(self.cfg["control"]["socket"], self.dispatch)
+        self.display = None
+        if self.cfg.get("display", {}).get("enabled"):
+            from .display import Display
+            self.display = Display(self.cfg["display"], self); self.display.start()
+        self.faults.set("E54", bool(self.led.error or self.button.error), self.led.error or self.button.error or "")
         self.audit.record("daemon", "start", {"version": __version__, "host": socket.gethostname()})
 
     # ---------------- sensors ----------------
@@ -101,7 +107,15 @@ class Daemon:
                                               c["imu"]["accel_range_g"], c["imu"]["gyro_range_dps"],
                                               c["imu"].get("scale_correction", 1.0))
             except Exception as e: fails.append(f"imu: {e}")
+        self._map_sensor_faults(fails)
         return fails
+
+    def _map_sensor_faults(self, fails):
+        f = " | ".join(fails)
+        self.faults.set("E20", "i2c bus" in f, f if "i2c bus" in f else "")
+        self.faults.set("E21", self.cfg["imu"]["enabled"] and "imu" in f and "i2c bus" not in f, f)
+        self.faults.set("E24", "ds18b20" in f)
+        self.faults.set("E25", self.cfg["dht22"]["enabled"] and "dht22" in f)
 
     # ---------------- state helpers ----------------
     def set_state(self, state, error=None):
@@ -126,19 +140,33 @@ class Daemon:
 
     @property
     def error_code(self):
-        e = (self.error or "").lower()
-        if "no usb" in e: return "err_no_usb"
-        if "full" in e or "free space" in e: return "err_usb_full"
-        if "sensor" in e: return "err_sensor"
-        if "write" in e: return "err_write"
+        w = self.faults.worst()
+        if w and w["class"] == faults.FAULT:
+            return f"err_cat{faults.category(w['code'])}"
         return "err_internal"
 
+    def _fault_changed(self, action, code, detail):
+        text = faults.FAULTS[code][0]
+        log.warning("fault %s %s %s %s", action, code, text, detail)
+        if self.session is not None:
+            try: self.session.event(f"fault {action}: {code} {text} {detail}".rstrip())
+            except Exception: pass
+        if faults.FAULTS[code][1] != faults.INFO:
+            self.audit.record("daemon", f"fault_{action}", {"code": code, "text": text, "detail": detail[:200]})
+
     def readiness(self):
-        """Return None if ready to log, else a reason string."""
+        """Evaluate storage faults; return None if ready to log, else a reason string."""
         mp = self.cfg["storage"]["mount_point"]
-        if not storage.usb_mounted(mp): return "no USB drive mounted"
-        if storage.free_mb(mp) < self.cfg["storage"]["min_free_mb"]: return "USB drive full (below min free space)"
-        return None
+        mounted = storage.usb_mounted(mp)
+        unlabelled = (not mounted) and any(os.path.exists(f"/sys/block/{d}") for d in ("sda", "sdb")) \
+            and not os.path.exists("/dev/disk/by-label/ENVLOG")
+        self.faults.set("E11", unlabelled, "USB drive present but no ENVLOG partition")
+        self.faults.set("E10", not mounted and not unlabelled)
+        full = mounted and storage.free_mb(mp) < self.cfg["storage"]["min_free_mb"]
+        self.faults.set("E12", full)
+        if mounted: self.faults.clear("E13")
+        b = self.faults.blocking()
+        return f"{b[0]['code']} {b[0]['text']}" if b else None
 
     # ---------------- logging control ----------------
     def toggle_logging(self):
@@ -156,9 +184,11 @@ class Daemon:
                 return reason
             fails = self.open_sensors()
             self.sensor_errors = fails
-            if any(f.startswith("imu") or f.startswith("i2c") for f in fails):
-                self.set_state("ERROR", "sensor failure: " + "; ".join(fails))
-                self.audit.record(actor, "start_logging", {"fails": fails}, "refused"); return self.error
+            b = self.faults.blocking()
+            if b:
+                self.set_state("ERROR", f"{b[0]['code']} {b[0]['text']}")
+                self.audit.record(actor, "start_logging", {"fails": fails, "faults": [x["code"] for x in b]}, "refused"); return self.error
+            self.faults.clear("E22"); self.faults.clear("E23")
             ids = self.sensors["ds18b20"].devices if "ds18b20" in self.sensors else []
             env_cols = self.env_columns()
             meta = {"version": __version__, "hostname": socket.gethostname(), "sensor_warnings": fails,
@@ -170,14 +200,14 @@ class Daemon:
                 self.session = storage.Session(self.cfg["storage"]["mount_point"], self.cfg, meta, env_cols,
                                                self.cfg["logging"]["session_prefix"])
             except OSError as e:
-                self.set_state("ERROR", f"write failure creating session: {e}")
+                self.faults.raise_("E13", str(e)); self.set_state("ERROR", f"write failure creating session: {e}")
                 self.audit.record(actor, "start_logging", {"error": str(e)}, "failed"); return self.error
             self.stop_event.clear()
             self.write_queue = queue.Queue()
             loops = [("writer", self.writer_loop), ("env", self.env_loop), ("gps", self.gps_loop),
                      ("health", self.health_loop), ("flush", self.flush_loop)]
             if "imu" in self.sensors: loops.insert(1, ("imu", self.imu_loop))
-            self.threads = [threading.Thread(target=t, name=n, daemon=True) for n, t in loops]
+            self.threads = [threading.Thread(target=self._guarded(t, n), name=n, daemon=True) for n, t in loops]
             if self.cfg["gps"]["enabled"] and self.cfg["gps"].get("nmea_logging", False):
                 self.threads.append(threading.Thread(target=self.nmea_loop, name="nmea", daemon=True))
             if self.cfg["gps"]["raw_ubx_logging"]:
@@ -212,6 +242,7 @@ class Daemon:
         if unmount:
             rc, out = priv.run("usb_unmount")
             self.audit.record(actor, "usb_unmount", {"rc": rc, "out": out[-200:]}, "ok" if rc == 0 else "failed")
+            self.faults.set("E14", rc != 0, out[-120:])
             self.set_state("SAFE_REMOVE" if rc == 0 else "READY")
         else:
             self.set_state("READY")
@@ -226,6 +257,15 @@ class Daemon:
     # ---------------- sensor loops ----------------
     def _ts(self):
         return time.time_ns(), time.monotonic_ns()
+
+    def _guarded(self, fn, name):
+        def run():
+            try: fn()
+            except Exception as e:  # noqa: BLE001
+                log.exception("thread %s crashed", name)
+                self.faults.raise_("E53", f"{name}: {type(e).__name__}: {e}")
+                self.set_state("ERROR", f"E53 INTERNAL ERROR ({name})"); self.stop_event.set()
+        return run
 
     def writer_loop(self):
         """The only thread that touches the IMU files. The IMU thread never waits on the disk, so a
@@ -242,7 +282,7 @@ class Daemon:
             try:
                 self.session.write_many(name, rows)
             except OSError as e:
-                self.set_state("ERROR", f"write failure: {e}"); self.stop_event.set(); return
+                self.faults.raise_("E13", str(e)); self.set_state("ERROR", f"write failure: {e}"); self.stop_event.set(); return
 
     def imu_loop(self):
         imu, c = self.sensors["imu"], self.cfg["imu"]
@@ -253,6 +293,7 @@ class Daemon:
         self.session.event(f"imu rest check: |a| mean {mean_g:.3f} g sd {sd_g:.3f} g over {nchk} samples "
                            f"({'OK' if 0.9 < mean_g < 1.1 and sd_g < 0.1 else 'SUSPECT - unit moving, or frame/scale error'})")
         self.session.meta["imu_rest_check"] = {"mean_g": mean_g, "sd_g": sd_g, "n": nchk}
+        self.faults.set("E22", not (0.9 < mean_g < 1.1 and sd_g < 0.1), f"mean {mean_g:.3f} g sd {sd_g:.3f}")
         thr, debounce_ns = c["shock_threshold_g"], c["shock_debounce_ms"] * 1_000_000
         imu.reset_fifo()
         sums = [0.0] * 6; peaks = [0.0] * 3; amag_peak = 0.0; n = 0; overflow_flag = 0
@@ -273,6 +314,7 @@ class Daemon:
             if overflow:
                 overflow_flag = 1; overflows += 1
                 if overflows == 1: self.session.event("imu FIFO overflow - samples lost (further overflows are counted per minute)")
+                self.faults.raise_("E23")
             if not samples: continue
             now_ns, mono_ns = self._ts()
             k = len(samples)
@@ -312,6 +354,7 @@ class Daemon:
             if time.monotonic() - last_summary >= c["summary_interval_s"] and n:
                 ts = self.timemon.status()["source"]
                 rms = [math.sqrt(s / n) for s in sums]
+                self.last_peak_g = peak20
                 self.write_queue.put(("imu_summary", [(utc_iso(now_ns), now_ns, ts, n, *(f"{v:.5f}" for v in rms[:3]),
                                                       *(f"{v:.4f}" for v in peaks), f"{amag_peak:.4f}", f"{peak20:.4f}", f"{peak100:.4f}",
                                                       *(f"{v:.3f}" for v in rms[3:]), overflow_flag)]))
@@ -354,7 +397,7 @@ class Daemon:
                 row += [fmt(temps[k], 4) for k in sn["ds18b20"].devices]
             try: self.session.write("env", row)
             except OSError as e:
-                self.set_state("ERROR", f"write failure: {e}"); self.stop_event.set(); return
+                self.faults.raise_("E13", str(e)); self.set_state("ERROR", f"write failure: {e}"); self.stop_event.set(); return
             self.stop_event.wait(max(0.0, c["interval_s"] - (time.monotonic() - t0)))
 
     def gps_loop(self):
@@ -365,11 +408,49 @@ class Daemon:
             row = [utc_iso(now_ns), now_ns, self.timemon.status()["source"]] + [snap[k] for k in storage.HEADERS["gps.csv"][3:]]
             try: self.session.write("gps", row)
             except OSError as e:
-                self.set_state("ERROR", f"write failure: {e}"); self.stop_event.set(); return
+                self.faults.raise_("E13", str(e)); self.set_state("ERROR", f"write failure: {e}"); self.stop_event.set(); return
             self.stop_event.wait(1.0)
+
+    def evaluate_faults(self):
+        """Time / GPS / system faults. Called from the idle loop and the health loop."""
+        st = self.timemon.status(); src = st["source"]
+        rtc_expected = self.cfg["gps"]["enabled"] or self.cfg.get("rtc", {}).get("enabled")
+        self.faults.set("E30", src == "SYSCLOCK-UNSET")
+        self.faults.set("E31", bool(rtc_expected) and not st["rtc_device"])
+        thr = throttled_hex()
+        try: tv = int(thr, 16) if thr.startswith("0x") else 0
+        except ValueError: tv = 0
+        self.faults.set("E50", bool(tv & 0x1) or thr == "uv_alarm=1", thr)
+        self.faults.set("E51", bool(tv & 0xE), thr)
+        try:
+            stv = os.statvfs("/"); self.faults.set("E52", stv.f_bavail * stv.f_frsize < 200 * 1024 * 1024)
+        except OSError: pass
+        self.faults.set("E56", not os.path.exists(os.path.join(os.path.dirname(self.cfg["control"]["socket"]), "web.sock")))
+        if self.display is not None: self.faults.set("E55", bool(self.display.error), self.display.error or "")
+        if self.cfg["gps"]["enabled"]:
+            g = self.gps
+            self.faults.set("E40", not g.connected)
+            self.faults.set("E41", g.connected and g.stale() and time.monotonic() > 120)
+            mode = g.tpv.get("mode", 0)
+            self.faults.set("E42", g.connected and not g.stale() and mode < 2)
+            self.faults.set("E43", mode >= 2 and self.cfg["gps"]["sbas"] and g.tpv.get("status", 0) != 2)
+            self.faults.set("E33", src == "GPS" and not g.pps().get("pulsing"))
+            try:
+                import json as _json
+                with open(os.path.join(os.path.dirname(self.cfg["control"]["socket"]), "gpsconf.json")) as f: gc = _json.load(f)
+                self.faults.set("E44", not gc.get("ok", True), gc.get("detail", ""))
+            except (OSError, ValueError): pass
+        if not hasattr(self, "_rtc_checked") and st["rtc_device"]:
+            self._rtc_checked = True
+            try:
+                out = subprocess.run(["journalctl", "-b", "-k", "--no-pager", "-q"], capture_output=True, text=True, timeout=10).stdout
+                bad = [l for l in out.splitlines() if "rtc" in l.lower() and any(k in l.lower() for k in ("invalid", "oscillator", "low"))]
+                self.faults.set("E32", bool(bad), bad[0][-120:] if bad else "")
+            except (OSError, subprocess.TimeoutExpired): pass
 
     def health_loop(self):
         while not self.stop_event.is_set():
+            self.evaluate_faults()
             now_ns, _ = self._ts()
             st = self.timemon.status(); tr = st.get("tracking", {})
             rc = self.session.row_counts()
@@ -386,7 +467,7 @@ class Daemon:
         while not self.stop_event.wait(self.cfg["logging"]["fsync_interval_s"]):
             try: self.session.flush()
             except OSError as e:
-                self.set_state("ERROR", f"write failure during flush: {e}"); self.stop_event.set(); return
+                self.faults.raise_("E13", str(e)); self.set_state("ERROR", f"write failure during flush: {e}"); self.stop_event.set(); return
 
     def nmea_loop(self):
         """Copy the NMEA sentence stream from gpsd into nmea.log, one sentence per line, prefixed
@@ -435,10 +516,12 @@ class Daemon:
                 "time": self.timemon.status(), "gps": self.gps.snapshot(include_position=self.cfg["logging"]["position_logging"]),
                 "gps_connected": self.gps.connected, "gps_enabled": self.cfg["gps"]["enabled"], "led_error": self.led.error, "button_error": self.button.error, "sensor_errors": self.sensor_errors,
                 "settings": cfgmod.runtime_snapshot(self.cfg), "cpu_temp_c": cpu_temp_c(), "throttled": throttled_hex(),
+                "faults": self.faults.active(),
                 "uptime_s": time.monotonic()}
 
     def dispatch(self, cmd, args, actor):
         if cmd == "status": return self.status()
+        if cmd == "faults": return {"active": self.faults.active(), "table": {c: {"text": t, "class": k, "meaning": m} for c, (t, k, m) in faults.FAULTS.items()}}
         if cmd == "start": return self.start_logging(actor)
         if cmd == "stop": return self.stop_logging(actor)
         if cmd == "shutdown": threading.Thread(target=self.request_shutdown, args=(actor,), daemon=True).start(); return "shutting down"
@@ -542,7 +625,7 @@ class Daemon:
         # than reporting a stale failure.
         for attempt in range(12):
             fails = self.open_sensors(); self.sensor_errors = fails
-            if not fails: break
+            if not self.faults.blocking(): break          # warnings (e.g. DHT22 missing) don't hold up READY
             log.warning("sensor init attempt %d: %s", attempt + 1, fails)
             time.sleep(5)
         self.set_state("READY")
@@ -562,12 +645,14 @@ class Daemon:
                         and time.monotonic() - self._last_reprobe > 60:
                     self.sensor_errors = self.open_sensors(); self._last_reprobe = time.monotonic()
                 if self.state in ("READY", "ERROR", "SAFE_REMOVE"):
+                    self.evaluate_faults()
                     reason = self.readiness()
                     if self.state == "SAFE_REMOVE" and storage.usb_mounted(self.cfg["storage"]["mount_point"]):
                         self.set_state("READY")          # a (new) drive was inserted
                     elif self.state != "SAFE_REMOVE":
                         if reason and self.state != "ERROR": self.set_state("ERROR", reason)
-                        elif not reason and self.state == "ERROR" and "sensor" not in (self.error or ""): self.set_state("READY")
+                        elif reason and self.state == "ERROR" and self.error != reason: self.set_state("ERROR", reason)
+                        elif not reason and self.state == "ERROR": self.set_state("READY")
                         elif self.state == "READY": self.update_led()
 
 def main():

@@ -1,6 +1,6 @@
 # envlogger — Step-by-Step Deployment Guide
 
-**Firmware 0.6.5** · generated 2026-12-18 18:17 UTC. Companion to `BUILD_GUIDE.md` (design,
+**Firmware 0.7.0** · generated 2026-12-18 18:32 UTC. Companion to `BUILD_GUIDE.md` (design,
 pin-out, BOM, LED codes). This document is the *procedure*: follow it top to bottom on a
 bench with the laptop next to the Pi. Every script and configuration file it uses is
 printed in full in Appendix A, so the unit can be rebuilt from this document alone.
@@ -24,7 +24,7 @@ with WinSCP) for the command line. Linux/macOS users can use `scp`/`ssh` and the
 strong one — it is the only thing protecting the shell — and record it in your unit log.
 
 **Files to have in a folder on the laptop** (e.g. `Documents\envlogger\`)
-- `envlogger-0.6.5.tar.gz` — the release tarball. Transfer it **as one file**; do not unpack it
+- `envlogger-0.7.0.tar.gz` — the release tarball. Transfer it **as one file**; do not unpack it
   on Windows (that loses Linux permissions and can change line endings).
 - This guide.
 
@@ -125,12 +125,12 @@ On the laptop, open **Raspberry Pi Imager**.
 ## Part 4 — Install the software
 
 1. **Transfer the tarball with WinSCP**: in the right-hand pane you are in `/home/logger`. Drag
-   `envlogger-0.6.5.tar.gz` from the left pane (laptop) to the right pane. Transfer mode must be
+   `envlogger-0.7.0.tar.gz` from the left pane (laptop) to the right pane. Transfer mode must be
    *Binary* (WinSCP shows it in the transfer dialog). Wait for it to finish (~120 kB, instant).
 2. **Unpack and install** in the PuTTY window:
    ```
    pi$ sudo mkdir -p /opt/envlogger
-   pi$ sudo tar xzf ~/envlogger-0.6.5.tar.gz --strip-components=1 -C /opt/envlogger
+   pi$ sudo tar xzf ~/envlogger-0.7.0.tar.gz --strip-components=1 -C /opt/envlogger
    pi$ cd /opt/envlogger && sudo ./scripts/install.sh
    ```
    The installer prints a banner naming the wired interface and warning that the address becomes
@@ -143,22 +143,23 @@ On the laptop, open **Raspberry Pi Imager**.
 | # | Step | What you see / do |
 |---|------|-------------------|
 | 1 | `install_packages` — Install packages (apt) | apt runs for a few minutes. |
-| 2 | `create_users` — Create service users and groups | silent |
-| 3 | `install_app` — Install application files and default configuration | silent; keeps an existing /etc/envlogger/envlogger.toml |
-| 4 | `boot_config` — Boot configuration (I2C, 1-Wire, radios off; UART/PPS/RTC for the gps profile) | silent; edits config.txt and cmdline.txt |
-| 5 | `time_services` — Configure time services for the build profile | silent |
-| 6 | `usb_automount` — USB drive automount | silent |
-| 7 | `sudoers` — Privilege separation (sudoers whitelist) | `visudo -c` prints the parsed file OK |
-| 8 | `web` — Web interface: TLS certificate, password, nginx | **Prompts:** `Web UI username:` then `New password:` twice (this is the browser login, separate from the `logger` account) |
-| 9 | `systemd_enable` — Enable services in dependency order | prints created symlinks |
-| 10 | `network_static` — Fixed IP 192.168.7.1/24 on the wired interface, and DHCP for a directly connected laptop | lists NetworkManager profiles; states the new address applies at reboot |
-| 11 | `firewall` — Firewall, sysctl hardening, SSH settings | silent; `sshd -t` and `nft -c` validate the files; then the *Install complete* box |
+| 2 | `display_venv` — Python venv for the OLED driver (luma.oled) |  |
+| 3 | `create_users` — Create service users and groups | silent |
+| 4 | `install_app` — Install application files and default configuration | silent; keeps an existing /etc/envlogger/envlogger.toml |
+| 5 | `boot_config` — Boot configuration (I2C, 1-Wire, radios off; UART/PPS/RTC for the gps profile) | silent; edits config.txt and cmdline.txt |
+| 6 | `time_services` — Configure time services for the build profile | silent |
+| 7 | `usb_automount` — USB drive automount | silent |
+| 8 | `sudoers` — Privilege separation (sudoers whitelist) | `visudo -c` prints the parsed file OK |
+| 9 | `web` — Web interface: TLS certificate, password, nginx | **Prompts:** `Web UI username:` then `New password:` twice (this is the browser login, separate from the `logger` account) |
+| 10 | `systemd_enable` — Enable services in dependency order | prints created symlinks |
+| 11 | `network_static` — Fixed IP 192.168.7.1/24 on the wired interface, and DHCP for a directly connected laptop | lists NetworkManager profiles; states the new address applies at reboot |
+| 12 | `firewall` — Firewall, sysctl hardening, SSH settings | silent; `sshd -t` and `nft -c` validate the files; then the *Install complete* box |
 
 
-Linux/macOS alternative: `./scripts/deploy.sh envlogger.local envlogger-0.6.5.tar.gz` does
+Linux/macOS alternative: `./scripts/deploy.sh envlogger.local envlogger-0.7.0.tar.gz` does
 steps 1–2 in one go over `scp`/`ssh`.
 
-→ ends with a boxed **Install complete (v0.6.5). Now: sudo reboot** message. If you do not see it,
+→ ends with a boxed **Install complete (v0.7.0). Now: sudo reboot** message. If you do not see it,
 read `/var/log/envlogger/install.log` — the last lines say which step failed and why.
 
 **Important:** from the next reboot the Pi has the fixed address **192.168.7.1** and no
@@ -322,7 +323,7 @@ manual steps.
 
 ---
 
-## Appendix A — Every script and configuration file (v0.6.5)
+## Appendix A — Every script and configuration file (v0.7.0)
 
 
 ### `scripts/install.sh`
@@ -376,7 +377,7 @@ step_install_packages(){
   export DEBIAN_FRONTEND=noninteractive
   apt-get update || log "apt-get update failed (no internet? fine for a re-run) - using cached package lists"
   apt-get install -y i2c-tools nginx-light gunicorn python3-flask python3-smbus2 python3-gpiozero python3-lgpio \
-      python3-jinja2 exfatprogs nftables apache2-utils rsync dnsmasq
+      python3-jinja2 exfatprogs nftables apache2-utils rsync dnsmasq python3-venv python3-pil python3-spidev fonts-dejavu-core
   if [ "$PROFILE" = gps ]; then
     apt-get install -y gpsd gpsd-clients chrony pps-tools python3-gps
   else
@@ -390,11 +391,22 @@ step_install_packages(){
   apt-get autoremove -y
 }
 
+step_display_venv(){
+  # luma.oled is not packaged by Debian. A venv that can still see the system packages
+  # (smbus2, gpiozero, lgpio, PIL, spidev) keeps pip out of the system Python.
+  [ -d /opt/envlogger-venv ] || python3 -m venv --system-site-packages /opt/envlogger-venv
+  /opt/envlogger-venv/bin/pip install --quiet --upgrade "luma.oled>=3.12" "rpi-lgpio" 2>&1 | tail -2 \
+    || log "pip install of luma.oled failed (no internet?) - display will report E55 until installed"
+  chown -R root:root /opt/envlogger-venv
+}
+
 step_create_users(){
   getent group envlogger >/dev/null || groupadd --system envlogger
   getent group i2c >/dev/null || groupadd --system i2c
   getent group gpio >/dev/null || groupadd --system gpio
+  getent group spi >/dev/null || groupadd --system spi
   id envlogger &>/dev/null || useradd --system --gid envlogger --groups i2c,gpio,dialout --home /var/lib/envlogger --shell /usr/sbin/nologin envlogger
+  usermod -aG spi,systemd-journal envlogger
   id envlogger-web &>/dev/null || useradd --system --gid envlogger --home /nonexistent --shell /usr/sbin/nologin envlogger-web
   usermod -aG envlogger www-data
 }
@@ -530,6 +542,7 @@ run_step(){ log "step: $1"; "step_$1"; audit "install_step" "{\"step\":\"$1\",\"
 
 audit "install_begin" "{\"version\":\"$VERSION\"}"
 run_step install_packages
+run_step display_venv
 run_step create_users
 run_step install_app
 run_step boot_config
@@ -572,6 +585,8 @@ chk "I2C 0x68 MPU6886" "grep -qi ' 68' <<<'$i2c'"
 ENV3="$(python3 -c "import tomllib;print(tomllib.load(open('/etc/envlogger/envlogger.toml','rb'))['env3']['enabled'])")"
 [ "$ENV3" = True ] && for a in "44 SHT30" "70 QMP6988"; do set -- $a; chk "I2C 0x$1 $2" "grep -qi ' $1' <<<'$i2c'"; done
 chk "1-Wire probe(s) present" "ls /sys/bus/w1/devices/ | grep -q '^28-'"
+chk "SPI device /dev/spidev0.0 (OLED)" "test -e /dev/spidev0.0"
+chk "luma.oled importable in venv" "/opt/envlogger-venv/bin/python3 -c 'import luma.oled.device'"
 chk "DHT22 IIO device present" "grep -qs dht11 /sys/bus/iio/devices/iio:device*/name"
 chk "DHT22 reading (may need a retry)" "for i in 1 2 3; do cat /sys/bus/iio/devices/iio:device*/in_humidityrelative_input 2>/dev/null && break; sleep 2; done"
 if [ "$PROFILE" = gps ]; then
@@ -870,7 +885,7 @@ sda_gpio = 12                  # pin 32
 scl_gpio = 13                  # pin 33
 
 [display]
-enabled = false                # 3.12" 256x64 SSD1322 OLED on SPI0 (MK2 - driver lands in 0.6.1)
+enabled = true                 # 3.12" 256x64 SSD1322 OLED on SPI0 (MK2). 4-wire SPI links R5+R8.
 spi_port = 0
 spi_device = 0                 # CE0 = GPIO8 (pin 24)
 gpio_dc = 5                    # pin 29
@@ -906,6 +921,8 @@ ACTION=="add", SUBSYSTEM=="block", ENV{ID_FS_LABEL}=="ENVLOG", ENV{ID_FS_TYPE}==
 ACTION=="remove", SUBSYSTEM=="block", ENV{ID_FS_LABEL}=="ENVLOG", RUN+="/usr/bin/systemctl --no-block stop envlogger-usb.service"
 # Let the envlogger group set DS18B20 resolution
 SUBSYSTEM=="w1", ATTR{resolution}=="?*", RUN+="/bin/chgrp envlogger /sys%p/resolution", RUN+="/bin/chmod g+w /sys%p/resolution"
+# SPI device for the OLED
+SUBSYSTEM=="spidev", GROUP="spi", MODE="0660"
 ```
 
 ### `system/NetworkManager-envlogger.conf`
@@ -971,6 +988,9 @@ dtparam=i2c_arm_baudrate=400000
 
 # 1-Wire on GPIO4 for DS18B20 (4.7k pull-up to 3V3 required)
 dtoverlay=w1-gpio,gpiopin=4
+
+# SPI0 for the SSD1322 OLED (CE0 = GPIO8)
+dtparam=spi=on
 
 # DHT22 on GPIO27 via the kernel dht11 IIO driver (10k pull-up to 3V3 unless the module has one)
 dtoverlay=dht11,gpiopin=27
@@ -1093,11 +1113,12 @@ After=local-fs.target gpsd.service chrony.service envlogger-gpsconf.service syst
 Type=simple
 User=envlogger
 Group=envlogger
-SupplementaryGroups=i2c gpio dialout
+SupplementaryGroups=i2c gpio dialout spi systemd-journal
 # lgpio creates its notification pipe (.lgd-nfy*) in the CWD, so this must be writable.
 WorkingDirectory=/var/lib/envlogger
 Environment=PYTHONUNBUFFERED=1 PYTHONPATH=/opt/envlogger
-ExecStart=/usr/bin/python3 -m envlogger.main
+# venv (system site-packages visible) holds luma.oled for the display; everything else is Debian packages
+ExecStart=/opt/envlogger-venv/bin/python3 -m envlogger.main
 Restart=on-failure
 RestartSec=3
 RuntimeDirectory=envlogger
@@ -1121,6 +1142,8 @@ DeviceAllow=/dev/i2c-1 rw
 DeviceAllow=/dev/gpiochip0 rw
 DeviceAllow=/dev/gpiochip4 rw
 DeviceAllow=/dev/gpiomem rw
+DeviceAllow=/dev/spidev0.0 rw
+DeviceAllow=/dev/spidev0.1 rw
 DeviceAllow=/dev/vcio rw
 DeviceAllow=/dev/vcio_gencmd rw
 DevicePolicy=closed

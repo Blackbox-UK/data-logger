@@ -64,7 +64,7 @@ sda_gpio = 12                  # pin 32
 scl_gpio = 13                  # pin 33
 
 [display]
-enabled = false                # 3.12" 256x64 SSD1322 OLED on SPI0 (MK2 - driver lands in 0.6.1)
+enabled = true                 # 3.12" 256x64 SSD1322 OLED on SPI0 (MK2). 4-wire SPI links R5+R8.
 spi_port = 0
 spi_device = 0                 # CE0 = GPIO8 (pin 24)
 gpio_dc = 5                    # pin 29

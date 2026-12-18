@@ -14,10 +14,11 @@ status LEDs, HTTPS web UI on 192.168.7.1.
 | LEDs red / yellow / green / blue | active high, 330 Ω | GPIO22/23/24/25 (pins 15/16/18/22) |
 | Uputronics GPS/RTC HAT (**MK2**) | UART + PPS + I2C 0x42/0x52 | GPIO14/15 (pins 8/10), GPIO18 (pin 12); `[gps] enabled = true` |
 | DS3231 RTC module + CR2032 (**MK2**) | bit-banged I2C | SDA GPIO12 (32), SCL GPIO13 (33), 3V3 — single system RTC |
-| 3.12" SSD1322 OLED (**MK2**, driver 0.7.0) | SPI0 | MOSI/SCLK/CS pins 19/23/24, DC GPIO5 (29), RST GPIO6 (31) |
+| 3.12" SSD1322 OLED (**MK2**) | SPI0 | MOSI/SCLK/CS pins 19/23/24, DC GPIO5 (29), RST GPIO6 (31) |
 
 MK2 timestamps come from GPS+PPS with the HAT's RTC as fallback; the MK1 operator time note (`docs/SOP_TIME.md`) remains the fallback procedure.
 
+* **Fault codes:** `docs/FAULT_CODES.md` — generated from `envlogger/faults.py`.
 * **Wiring (pin by pin):** `docs/WIRING_GUIDE.md` — regenerated every release.
 * **Operators:** `docs/QUICK_START.md` (one page) and `docs/SOP.md` (full procedure)
 * **Deployment guide (step by step):** `docs/DEPLOYMENT_GUIDE.md` — regenerated every release.

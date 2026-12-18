@@ -134,11 +134,8 @@ READY (green LED if time is good, yellow if not) → if
 | Red + blue flashing together | Stopping: flushing files, writing manifest, unmounting — do not pull the stick |
 | Green + blue flashing together | USB unmounted — safe to remove |
 | All four steady | Shutting down — wait 20 s, then remove power |
-| Red ×1 + pause | No USB drive (or wrong label/format) |
-| Red ×2 + pause | USB drive full |
-| Red ×3 + pause | Sensor failure (IMU or I2C bus) |
-| Red ×4 + pause | Write failure |
-| Red slow blink | Internal error — check `journalctl -u envlogger` |
+| Red ×N + pause | Fault in category N: 1 storage · 2 sensors · 3 time · 4 GPS · 5 system — exact code on the OLED / web (see `FAULT_CODES.md`) |
+| Red slow blink | Internal error before the fault registry started — check `journalctl -u envlogger` |
 
 ### 5.2 Button
 Short press: start logging / stop logging (stop flushes, writes the manifest and unmounts).

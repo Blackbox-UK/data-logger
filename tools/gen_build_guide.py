@@ -84,6 +84,21 @@ def main():
     out3 = env.get_template("wiring_guide.md.j2").render(
         version=version, generated=time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()), cfg=cfg, pin=lambda g: PIN.get(g, "?"))
     (ROOT / "docs/WIRING_GUIDE.md").write_text(out3)
+    from envlogger import faults as _faults
+    fc = ["# envlogger — Fault codes", "", f"*Firmware {version} · generated from `envlogger/faults.py`; do not edit by hand.*", "",
+          "Shown on the OLED, the web Status page, `events.log` and the audit log. The **first digit is the category**",
+          "and is what the red FAULT LED flashes (1 storage · 2 sensors · 3 time · 4 GPS · 5 system).",
+          "**FAULT** in categories 1, 2 and 5 blocks starting a session; a category-4 FAULT does not (time stays",
+          "RTC-quality). **WARN** and **INFO** never stop logging.", "",
+          _faults.table_markdown(), "",
+          "## What to do, by category",
+          "| Red flashes | Category | First thing to check |", "|---|---|---|",
+          "| 1 | Storage | stick in? labelled ENVLOG, exFAT? not full? |",
+          "| 2 | Sensors | IMU Grove lead (white=SDA, yellow=SCL), then `i2cdetect -y 1` |",
+          "| 3 | Time | set the clock from the browser, or give the GPS sky |",
+          "| 4 | GPS | HAT seated, antenna connected, `journalctl -u gpsd -b` |",
+          "| 5 | System | power supply; web Status page; `journalctl -u envlogger -b` |", ""]
+    (ROOT / "docs/FAULT_CODES.md").write_text("\n".join(fc))
     print(report); print(f"wrote docs/BUILD_GUIDE.md, docs/DEPLOYMENT_GUIDE.md and docs/WIRING_GUIDE.md for v{version}")
     return 0
 

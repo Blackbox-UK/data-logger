@@ -67,6 +67,13 @@ requires = ["copy_repo"]
 body = "gpsd, gpsd-clients, chrony, pps-tools, i2c-tools, nginx-light, gunicorn, python3-flask, python3-smbus2, python3-gpiozero, python3-gps, python3-jinja2, exfatprogs, nftables, apache2-utils, rsync. `fake-hwclock` is removed because the HAT provides a real RTC."
 
 [[step]]
+id = "display_venv"
+phase = "3. Software install"
+title = "Python venv for the OLED driver (luma.oled)"
+requires = ["install_packages"]
+body = "`luma.oled` is not in Debian, so it goes into `/opt/envlogger-venv` (created with system site-packages visible, so Debian's smbus2/gpiozero/PIL/spidev are still used). The daemon runs from this venv; gpsconf and the web app use the system Python. Needs internet once; if it fails the daemon runs without the display and reports E55."
+
+[[step]]
 id = "create_users"
 phase = "3. Software install"
 title = "Create service users and groups"

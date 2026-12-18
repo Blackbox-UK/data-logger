@@ -44,13 +44,16 @@ Panel labels, left to right: **FAULT** (red) · **CLOCK NOT SET** (yellow) · **
 | Stopping | FAULT + LOGGING flashing together | Files being flushed, checksums written, stick unmounted (a few seconds) | Wait — pulling the stick now can lose the last second and the manifest |
 | Safe to remove | READY + LOGGING flashing together | Stick unmounted | Remove the stick. Inserting a stick returns to Ready |
 | Shutting down | all four steady | Clean shutdown in progress after a 3 s hold | Wait 20 s, then remove power |
-| No stick | FAULT ×1 then pause | No stick, or stick not labelled ENVLOG / not exFAT-FAT32 | Insert or reformat (§8) |
-| Stick full | FAULT ×2 then pause | Below 200 MB free; logging stopped cleanly | Swap stick, restart, note the time |
-| Sensor fault | FAULT ×3 then pause | IMU not answering on I2C (a missing DHT22 or DS18B20 is only a warning on the web page) | Check the IMU lead; §9 |
-| Write fault | FAULT ×4 then pause | Error writing to the stick | Swap stick |
-| Internal fault | FAULT slow blink | Software error | Power-cycle; if it repeats, maintainer (journal on the unit has the detail) |
+| Fault, category 1 | FAULT ×1 then pause | Storage: no stick (E10), not ENVLOG (E11), full (E12), write error (E13) | Display shows the code; §8 for sticks |
+| Fault, category 2 | FAULT ×2 | Sensors: I2C bus (E20) or IMU (E21) missing — blocks logging. DS18B20/DHT22 missing are warnings only | Check the IMU lead; §9 |
+| Fault, category 3 | FAULT ×3 | Time problems (rare as a FAULT) | Browser time or GPS |
+| Fault, category 4 | FAULT ×4 | gpsd or receiver not responding (E40/E41). Logging still allowed; time is RTC-quality | HAT seating, antenna |
+| Fault, category 5 | FAULT ×5 | System: GPIO (E54), internal (E53); power/thermal are warnings | Web Status page |
+| Internal fault | FAULT slow blink | Software error before the fault registry is up | Power-cycle; if it repeats, maintainer |
 
-The web page's Status screen shows the same state in words, plus any sensor warnings.
+The OLED and the web Status page show the same state in words, with the fault **code** — e.g. `E21 IMU NOT
+FOUND` — and the full code list is `FAULT_CODES.md` (web: *Fault codes*). Warnings (E2x sensor, E3x time, E5x
+power) scroll on the display's bottom line while READY or LOGGING and never stop logging.
 
 ## 2. Before leaving base (set-up, 10 minutes)
 1. **Stick**: use a stick formatted exFAT with the volume label `ENVLOG` (§8). Take a spare.
