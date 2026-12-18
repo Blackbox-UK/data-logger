@@ -1,6 +1,6 @@
 # Environmental Data Logger — Build Guide
 
-**Firmware version 0.6.4** · generated 2026-12-18 18:15 UTC from repository state.
+**Firmware version 0.6.5** · generated 2026-12-18 18:16 UTC from repository state.
 This document is regenerated on every release by `tools/release.sh`; do not edit by hand.
 Ordering of install steps and service start-up was verified by `tools/check_order.py`
 (OK; install order: install_packages -> create_users -> install_app -> boot_config -> time_services -> usb_automount -> sudoers -> web -> systemd_enable -> network_static -> firewall; service order: envlogger-gpsconf.service -> envlogger-usb.service -> envlogger.service -> envlogger-web.service).
@@ -45,7 +45,7 @@ LEDs (red, yellow, green, blue), a web interface on a fixed IP for setup and dow
 | LED green | 24 | 18 | 330 Ω → green LED anode; cathode → GND |
 | LED blue | 25 | 22 | 330 Ω → blue LED anode; cathode → GND |
 | RTC SDA / SCL | 12 / 13 | 32 / 33 | DS3231 module, **3V3 supply**, its own pull-ups; charging diode removed for a CR2032 |
-| OLED SPI | 10 / 11 / 8 | 19 / 23 / 24 | MOSI / SCLK / CS (CE0) — SSD1322 module, 3V3 logic |
+| OLED SPI | 10 / 11 / 8 | 19 / 23 / 24 | MOSI / SCLK / CS (CE0) — SSD1322 module, **5 V supply, 3V3 logic**; links R5+R8 closed, R6+R7 open |
 | OLED DC / RST | 5 / 6 | 29 / 31 | data/command and reset |
 | Reserved | 0, 1 | 27, 28 | HAT ID EEPROM — leave unconnected |
 
@@ -84,7 +84,7 @@ button **RUN / STOP — hold 3 s to shut down** and the USB socket **ENVLOG exFA
 | 4 | M5Stack 6-Axis IMU Unit (MPU6886) | I2C 0x68, Grove |
 | 5 | **MK2** Uputronics GPS/RTC Expansion Board (V6.x) | u-blox M8, RV-3028 RTC, PPS on GPIO18; stacks on the pass-through breakout with the 20 mm standoffs supplied. Needs #6 and #16 |
 | 5a | **MK2** DS3231 + AT24C32 RTC module (ZS-042 type) + CR2032 | Own bit-banged I2C bus on GPIO12/13 (0x68 clashes with the IMU). **Remove the charging diode** for a CR2032, or use a LIR2032. Years of holdover; the HAT's RV-3028 is left unused |
-| 5b | **MK2** 3.12" 256×64 OLED module, SSD1322, 4-wire SPI (e.g. "M312-25664-16" type, NHD-3.12-25664UC, DM-OLED312-640) | 7 wires: 3V3, GND, SCLK, MOSI, CS, DC, RST. Check BS0/BS1 set for 4-wire SPI |
+| 5b | **MK2** 3.12" 256×64 OLED module, SSD1322, 4-wire SPI (e.g. "M312-25664-16" type, NHD-3.12-25664UC, DM-OLED312-640) | 7 wires: **5 V**, GND, CLK, SDA, CS, DC, RES on its 16-pin header (1 GND, 2 VCC, 4 CLK, 5 SDA, 14 DC, 15 RES, 16 CS). Ships as 8080 parallel: re-solder links to R5+R8 closed / R6+R7 open for 4-wire SPI |
 | 5a | *(optional, not fitted)* M5Stack ENV III Unit (SHT30 + QMP6988) | `[env3] enabled = true` adds humidity/pressure on I2C 0x44/0x70 |
 
 ## Extra parts needed
@@ -387,8 +387,8 @@ ODR period relative to each other.
   visible in the web UI, verifiable with `python3 -m envlogger.audit <file> verify`).
 
 ## 7. Changelog (this release)
-## [0.6.4] - 2026-12-18
-### Added
-- `docs/WIRING_GUIDE.md`, generated from the config on every release: stack order, full header map,
-  per-module wiring tables (DS18B20, DHT22, IMU, DS3231, button, LEDs, OLED, HAT, power), bus/address
-  summary, bench check order. Served in the web UI under *Wiring*.
+## [0.6.5] - 2026-12-18
+### Changed
+- Wiring guide / BOM for the SSD1322 OLED from the module as actually supplied: 16-pin header map
+  (1 GND, 2 VCC, 4 CLK, 5 SDA, 14 DC, 15 RES, 16 CS), **5 V supply** (pin 4) with 3.3 V logic, solder
+  links R5+R8 closed / R6+R7 open for 4-wire SPI (ships as 8080 parallel).

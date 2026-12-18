@@ -8,6 +8,12 @@ Operational change log (deployments, firmware versions, settings used, sticks) b
 
 ## [Unreleased]
 
+## [0.6.5] - 2026-12-18
+### Changed
+- Wiring guide / BOM for the SSD1322 OLED from the module as actually supplied: 16-pin header map
+  (1 GND, 2 VCC, 4 CLK, 5 SDA, 14 DC, 15 RES, 16 CS), **5 V supply** (pin 4) with 3.3 V logic, solder
+  links R5+R8 closed / R6+R7 open for 4-wire SPI (ships as 8080 parallel).
+
 ## [0.6.4] - 2026-12-18
 ### Added
 - `docs/WIRING_GUIDE.md`, generated from the config on every release: stack order, full header map,
