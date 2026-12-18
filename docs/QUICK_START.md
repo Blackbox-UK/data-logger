@@ -8,7 +8,7 @@
 | Light | What it means | What to do |
 |---|---|---|
 | **READY** (green) steady | Ready to log; clock has been set since power-on | Press the button to start |
-| **CLOCK NOT SET** (yellow) steady | Ready to log, but the clock has not been set since power-on | Fine to log — **write the time on the run sheet**. Or set the clock from a laptop, which turns this into READY |
+| **CLOCK NOT SET** (yellow) steady | MK2: no GPS lock yet. MK1: clock not set since power-on | MK2: wait outdoors (1 min for green, up to 12 for PPS). MK1: fine to log — **write the time on the run sheet** |
 | **LOGGING** (blue) heartbeat — a blink every second | Recording | Leave it alone. Do not remove the stick or the power |
 | **LOGGING** (blue) heartbeat with a yellow blink after each | Recording, clock not set | As above — your written times matter |
 | **FAULT** (red) 1 flash, pause | No memory stick found | Insert a stick labelled ENVLOG (exFAT) |

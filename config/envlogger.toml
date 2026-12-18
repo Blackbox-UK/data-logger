@@ -5,7 +5,7 @@
 
 [logging]
 auto_start_on_boot = false     # start a session as soon as USB + sensors are ready
-position_logging = false       # log lat/lon/alt/speed/track (time is ALWAYS logged)
+position_logging = true        # log lat/lon/alt/speed/track (time is ALWAYS logged)
 rotation_minutes = 60          # start new imu_NNN.csv every N minutes
 session_prefix = "SESSION"
 fsync_interval_s = 1.0
@@ -39,13 +39,27 @@ qmp6988_address = 0x70
 sht30_heater = false
 
 [gps]
-# BUILD PROFILE. false = "sysclock" profile: no GPS HAT, no RTC; the Pi system clock is used and
-# the operator notes the wall-clock time at the run button (see docs/SOP_TIME.md). The installer
-# then skips gpsd/chrony/PPS. true = "gps" profile with the Uputronics HAT (GPS+PPS+RTC).
-enabled = false
-raw_ubx_logging = false        # copy raw UBX/NMEA stream to session (post-processing)
+# BUILD PROFILE. true = "gps" profile (MK2): Uputronics GPS/RTC HAT fitted, GPS+PPS+RTC time.
+# false = "sysclock" profile (MK1): no HAT; operator notes the time at the run button (docs/SOP_TIME.md).
+enabled = true
+nmea_logging = true            # write raw NMEA sentences (RMC/GGA/GSA/GSV/ZDA...) to nmea.log in each session
+raw_ubx_logging = false        # copy raw UBX binary stream to session (post-processing)
 gpsd_host = "127.0.0.1"
 gpsd_port = 2947
+# Receiver configuration applied at every boot by envlogger-gpsconf.service and saved to the
+# module's flash. M8: at most 3 of GPS/GALILEO/BEIDOU/GLONASS; SBAS and QZSS need GPS.
+constellations = ["GPS", "GALILEO", "GLONASS", "SBAS", "QZSS"]
+sbas = true                    # use SBAS differential corrections (EGNOS in the UK)
+sbas_service = "auto"          # auto | egnos | waas | msas | gagan
+nav_rate_hz = 1
+
+[display]
+enabled = false                # 3.12" 256x64 SSD1322 OLED on SPI0 (MK2 - driver lands in 0.6.1)
+spi_port = 0
+spi_device = 0                 # CE0 = GPIO8 (pin 24)
+gpio_dc = 5                    # pin 29
+gpio_rst = 6                   # pin 31
+dim_after_s = 300
 
 [gpio]
 button = 17

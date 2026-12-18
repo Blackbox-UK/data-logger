@@ -33,6 +33,10 @@ if [ "$PROFILE" = gps ]; then
   for s in gpsd chrony; do chk "service $s active" "systemctl is-active --quiet $s"; done
   chk "gpsd reporting (TPV)" "timeout 5 gpspipe -w -n 10 | grep -q TPV"
   chk "chrony has sources" "chronyc sources | grep -qE 'GPS|PPS'"
+  chk "receiver config service ran OK" "systemctl show envlogger-gpsconf -p Result | grep -q success"
+  chk "SBAS enabled in receiver" "UBXOPTS='-P 18' timeout 20 ubxtool -w 2 -p CFG-GNSS | grep -A1 'gnssId 1 ' | grep -qi 'x0101000[1-9]\|enabled'"
+  chk "SBAS corrections being applied (DGPS status)" "timeout 8 gpspipe -w -n 20 | grep -q '\"status\":2'"
+  chk "GPS page API" "curl -ks -o /dev/null -w '%{http_code}' --unix-socket /run/envlogger/web.sock http://localhost/api/gps | grep -q 200"
 fi
 IFACE="$(ip -o link show | awk -F': ' '$2 ~ /^(eth|en)/ {print $2; exit}')"; echo "Wired interface: $IFACE"
 chk "$IFACE is 192.168.7.1" "ip -4 addr show $IFACE | grep -q '192.168.7.1/24'"

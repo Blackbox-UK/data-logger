@@ -10,6 +10,7 @@ Layout:  <mount>/SESSION_20260907_143012Z/
            gps.csv            1 Hz: fix, sats, DOP, GPS time; position only if enabled
            health.csv         CPU temp, throttle flags, free space, chrony offset
            events.log         human-readable start/stop/errors
+           nmea.log           gps profile: raw NMEA sentences, '<unix_ns>\t$GxRMC,...' (voyage replay)
            raw_ubx.bin        optional raw receiver stream
            manifest.sha256    written at stop; sha256 of every file above
 Every row carries: utc (ISO, ns), unix_ns, mono_ns, time_source.
@@ -24,7 +25,7 @@ HEADERS = {
                         "gx_rms", "gy_rms", "gz_rms", "fifo_overflow"],
     "shocks.csv": ["utc_start", "unix_ns_start", "unix_ns_end", "duration_ms", "peak_g", "peak_ax", "peak_ay", "peak_az"],
     "gps.csv": ["utc", "unix_ns", "time_source", "fix", "gps_time", "sats_used", "sats_seen", "hdop", "pdop",
-                "lat", "lon", "alt_m", "speed_mps", "track_deg", "eph_m", "epv_m", "stale"],
+                "lat", "lon", "alt_m", "speed_mps", "track_deg", "eph_m", "epv_m", "fix_quality", "stale"],
     "health.csv": ["utc", "unix_ns", "time_source", "cpu_temp_c", "throttled_hex", "free_mb",
                    "chrony_offset_s", "chrony_ref", "imu_rows", "env_rows"],
 }
@@ -89,6 +90,7 @@ class Session:
         self._rotate_imu()
         self.events = open(self._p("events.log"), "a", buffering=1)
         self.raw = None
+        self.textfiles = {}
         self.meta = {"start_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                      "start_unix_ns": time.time_ns(), "config": cfg, **meta_extra}
         self._write_meta()
@@ -121,6 +123,14 @@ class Session:
             for r in rows: w.writerow(r)
             self.files[name].rows += len(rows)
 
+    def write_text(self, name, text: str):
+        """Append to a line-oriented text file (nmea.log). Opened on first use."""
+        with self.lock:
+            f = self.textfiles.get(name)
+            if f is None:
+                f = self.textfiles[name] = open(self._p(f"{name}.log"), "a", buffering=1 << 16)
+            f.write(text)
+
     def write_raw(self, data: bytes):
         with self.lock:
             if self.raw is None:
@@ -133,6 +143,7 @@ class Session:
     def flush(self):
         with self.lock:
             for f in self.files.values(): f.flush()
+            for f in self.textfiles.values(): f.flush(); os.fsync(f.fileno())
             self.events.flush(); os.fsync(self.events.fileno())
             if self.raw: self.raw.flush(); os.fsync(self.raw.fileno())
 
@@ -143,6 +154,7 @@ class Session:
         self.event("session stopped")
         with self.lock:
             for f in self.files.values(): f.close()
+            for f in self.textfiles.values(): f.close()
             self.events.close()
             if self.raw: self.raw.close()
         self.meta.update(meta_extra or {})

@@ -24,6 +24,21 @@ def _range(lo, hi, cast=float):
         return v
     return f
 
+GNSS_NAMES = ("GPS", "SBAS", "GALILEO", "BEIDOU", "QZSS", "GLONASS")
+MAJOR_GNSS = ("GPS", "GALILEO", "BEIDOU", "GLONASS")
+
+def _constellations(v):
+    if isinstance(v, str):
+        v = [x for x in v.replace(";", ",").split(",") if x.strip()]
+    names = sorted({str(x).strip().upper() for x in v})
+    bad = [n for n in names if n not in GNSS_NAMES]
+    if bad: raise ValueError(f"unknown constellation(s) {bad}")
+    if sum(1 for n in names if n in MAJOR_GNSS) > 3: raise ValueError("u-blox M8 supports at most 3 of GPS/GALILEO/BEIDOU/GLONASS")
+    if "GPS" not in names and ({"SBAS", "QZSS"} & set(names)): raise ValueError("SBAS and QZSS require GPS")
+    if not (set(names) & set(MAJOR_GNSS)):
+        raise ValueError("at least one of GPS/GALILEO/BEIDOU/GLONASS must be enabled")
+    return names
+
 # Keys the web UI may change. Everything else requires editing the TOML on the device.
 RUNTIME_KEYS = {
     "logging.position_logging": _bool,
@@ -36,6 +51,11 @@ RUNTIME_KEYS = {
     "imu.shock_window_ms": _choice({2, 10, 20, 50, 100}),
     "imu.scale_correction": _range(0.8, 1.25),
     "gps.raw_ubx_logging": _bool,
+    "gps.nmea_logging": _bool,
+    "gps.constellations": _constellations,
+    "gps.sbas": _bool,
+    "gps.sbas_service": _choice({"auto", "egnos", "waas", "msas", "gagan"}, cast=str),
+    "gps.nav_rate_hz": _choice({1, 2, 5}),
     "env3.sht30_heater": _bool,
 }
 

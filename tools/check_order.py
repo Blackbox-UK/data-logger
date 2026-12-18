@@ -15,7 +15,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 REQUIRED_ORDER = [  # (unit, must be After= these)
-    ("envlogger.service", ["gpsd.service", "chrony.service", "local-fs.target"]),
+    ("envlogger.service", ["gpsd.service", "chrony.service", "local-fs.target", "envlogger-gpsconf.service"]),
+    ("envlogger-gpsconf.service", ["gpsd.service"]),
     ("envlogger-web.service", ["envlogger.service"]),
 ]
 REQUIRED_REQUIRES = [("envlogger-web.service", "envlogger.service")]

@@ -4,7 +4,7 @@ States: INIT -> READY | ERROR -> LOGGING -> STOPPING -> READY ; any -> SHUTDOWN
 """
 import logging, math, os, queue, signal, socket, subprocess, sys, threading, time
 
-from . import __version__, config as cfgmod, priv, storage, timesync
+from . import __version__, config as cfgmod, priv, storage, timesync, ubx
 from .audit import Audit
 from .button import ControlButton
 from .control import ControlServer
@@ -178,6 +178,8 @@ class Daemon:
                      ("health", self.health_loop), ("flush", self.flush_loop)]
             if "imu" in self.sensors: loops.insert(1, ("imu", self.imu_loop))
             self.threads = [threading.Thread(target=t, name=n, daemon=True) for n, t in loops]
+            if self.cfg["gps"]["enabled"] and self.cfg["gps"].get("nmea_logging", False):
+                self.threads.append(threading.Thread(target=self.nmea_loop, name="nmea", daemon=True))
             if self.cfg["gps"]["raw_ubx_logging"]:
                 self.threads.append(threading.Thread(target=self.raw_loop, name="raw", daemon=True))
             for t in self.threads: t.start()
@@ -327,8 +329,9 @@ class Daemon:
 
     def env_loop(self):
         c = self.cfg["env"]
-        from .sensors.env3 import altitude_m
         sn = self.sensors
+        if "qmp6988" in sn:
+            from .sensors.env3 import altitude_m
         fmt = lambda v, d=3: "" if v in ("", None) else f"{v:.{d}f}"
         while not self.stop_event.is_set():
             t0 = time.monotonic()
@@ -384,6 +387,28 @@ class Daemon:
             try: self.session.flush()
             except OSError as e:
                 self.set_state("ERROR", f"write failure during flush: {e}"); self.stop_event.set(); return
+
+    def nmea_loop(self):
+        """Copy the NMEA sentence stream from gpsd into nmea.log, one sentence per line, prefixed
+        with the system time (unix_ns) at which it arrived: '<unix_ns>\t$GPRMC,...'."""
+        try:
+            sock = socket.create_connection((self.cfg["gps"]["gpsd_host"], self.cfg["gps"]["gpsd_port"]), timeout=5)
+            sock.sendall(b'?WATCH={"enable":true,"nmea":true};\n')
+            sock.settimeout(1.0)
+            buf = b""
+            while not self.stop_event.is_set():
+                try: data = sock.recv(4096)
+                except socket.timeout: continue
+                if not data: break
+                buf += data
+                while b"\n" in buf:
+                    line, buf = buf.split(b"\n", 1)
+                    line = line.strip()
+                    if line.startswith(b"$") or line.startswith(b"!"):
+                        self.session.write_text("nmea", f"{time.time_ns()}\t{line.decode('ascii', 'replace')}\n")
+            sock.close()
+        except OSError as e:
+            self.session.event(f"nmea stream unavailable: {e}")
 
     def raw_loop(self):
         """Copy the raw receiver stream from gpsd (?WATCH raw) into raw_ubx.bin."""
@@ -450,6 +475,27 @@ class Daemon:
             self.audit.record(actor, "gps_action", {"preset": preset, "rc": rc}, "ok" if rc == 0 else "failed")
             return {"rc": rc, "out": out}
         if cmd == "ubx_presets": return sorted(priv.UBX_PRESETS)
+        if cmd == "gps_detail":
+            d = self.gps.detail(); d["enabled"] = self.cfg["gps"]["enabled"]
+            d["time"] = self.timemon.status(); d["rtc_present"] = timesync.rtc_present()
+            d["desired"] = {k: cfgmod.get(self.cfg, f"gps.{k}") for k in ("constellations", "sbas", "sbas_service", "nav_rate_hz")}
+            return d
+        if cmd == "gps_receiver":
+            if not self.cfg["gps"]["enabled"]: raise RuntimeError("gps profile disabled")
+            return ubx.receiver_summary()
+        if cmd == "gps_apply":
+            if self.state == "LOGGING": raise RuntimeError("stop logging before reconfiguring the receiver")
+            if not self.cfg["gps"]["enabled"]: raise RuntimeError("gps profile disabled")
+            changes = {}
+            for key in ("gps.constellations", "gps.sbas", "gps.sbas_service", "gps.nav_rate_hz"):
+                short = key.split(".", 1)[1]
+                if short in args:
+                    changes[key] = cfgmod.set_runtime(key, args[short])
+            self.cfg = cfgmod.load()
+            ok, detail = ubx.apply(self.cfg["gps"], save=True)
+            self.audit.record(actor, "receiver_config", {"changes": changes, **detail}, "ok" if ok else "failed")
+            if not ok: raise RuntimeError("receiver did not accept/verify the configuration: " + detail["out"][-300:])
+            return {"changes": changes, "readback": detail["readback"], "sbas": detail["sbas_readback"]}
         if cmd == "imu_calibrate":
             if self.state == "LOGGING": raise RuntimeError("stop logging before calibrating")
             if "imu" not in self.sensors: raise RuntimeError("IMU not initialised - probe sensors first")

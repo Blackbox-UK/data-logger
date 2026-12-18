@@ -1,6 +1,6 @@
 # envlogger — Step-by-Step Deployment Guide
 
-**Firmware 0.5.19** · generated 2026-09-17 15:12 UTC. Companion to `BUILD_GUIDE.md` (design,
+**Firmware 0.6.0** · generated 2026-12-18 12:29 UTC. Companion to `BUILD_GUIDE.md` (design,
 pin-out, BOM, LED codes). This document is the *procedure*: follow it top to bottom on a
 bench with the laptop next to the Pi. Every script and configuration file it uses is
 printed in full in Appendix A, so the unit can be rebuilt from this document alone.
@@ -24,13 +24,11 @@ with WinSCP) for the command line. Linux/macOS users can use `scp`/`ssh` and the
 strong one — it is the only thing protecting the shell — and record it in your unit log.
 
 **Files to have in a folder on the laptop** (e.g. `Documents\envlogger\`)
-- `envlogger-0.5.19.tar.gz` — the release tarball. Transfer it **as one file**; do not unpack it
+- `envlogger-0.6.0.tar.gz` — the release tarball. Transfer it **as one file**; do not unpack it
   on Windows (that loses Linux permissions and can change line endings).
 - This guide.
 
-**Build profile: `sysclock`.** No GPS HAT, no RTC: timestamps are pinned by the operator's
-noted time at the RUN button — **print and follow `SOP_TIME.md` and its run sheet.** GPS steps
-below are marked *(gps profile only)* and can be skipped.
+**Build profile: `gps`.** GPS HAT fitted.
 
 **This build**: Pi 3B+ · DS18B20 (GPIO4) · DHT22 (GPIO27) · MPU6886 IMU (I2C) · button (GPIO17) ·
 LEDs R/Y/G/B (GPIO22–25). GPS HAT is a future addition; its pins stay free.
@@ -58,10 +56,10 @@ The Pi login account is always **`logger`**.
 Work with the Pi **unpowered**. Tick each line.
 
 1. ☐ Fit a passive heatsink to the Pi 3B+ SoC (Pi 4: also RAM and USB controller).
-2. ☐ (No GPS HAT in this profile.)
-3. ☐ Fit standoffs to the Pi for mounting in the enclosure.
-4. ☐ Fit a terminal-block breakout HAT (or 40-pin ribbon to a screw-terminal board) on the Pi's
-   header. All sensor wiring goes to it.
+2. ☐ Plug the **pass-through** terminal-block breakout onto the Pi (female socket down, pins up).
+3. ☐ Fit the 20 mm standoffs from the HAT box to the Pi.
+4. ☐ Seat the GPS HAT on the breakout's top pins with the embossed-S header, logo up; screw down.
+   All sensor, button, LED and OLED wiring goes to the breakout's terminals underneath.
 5. ☐ Make the small breakout: 4.7 kΩ between GPIO4 (pin 7) and 3V3 (pin 1); four 330 Ω
    resistors, one per LED; screw terminals for button and DS18B20.
 6. ☐ LEDs (discrete, long leg = anode): GPIO → 330 Ω → anode; all four cathodes → GND (pin 20).
@@ -77,7 +75,7 @@ Work with the Pi **unpowered**. Tick each line.
 9a. ☐ DHT22: VCC (+) → 3V3 (pin 1), GND (−) → GND (pin 25), DATA → GPIO27 (pin 13).
    Bare 4-pin sensor: add 10 kΩ between DATA and 3V3 and leave the third pin unconnected.
    3-pin module board: the pull-up is already fitted. Mount it outside the enclosure.
-10. ☐ (No antenna.)
+10. ☐ Active GPS antenna to the HAT's SMA. Route the lead so it has sky view.
 11. ☐ Do **not** connect anything to pins 8, 10, 12, 27, 28 (UART, PPS, HAT EEPROM — kept free for a future HAT).
 12. ☐ Enclosure: mount the stack, fit glands, panel RJ45 and USB couplers, LEDs and button
     in the lid. IMU on a rigid plate to the test article; DHT22 outside the Pi's warm air.
@@ -120,12 +118,12 @@ On the laptop, open **Raspberry Pi Imager**.
 ## Part 4 — Install the software
 
 1. **Transfer the tarball with WinSCP**: in the right-hand pane you are in `/home/logger`. Drag
-   `envlogger-0.5.19.tar.gz` from the left pane (laptop) to the right pane. Transfer mode must be
+   `envlogger-0.6.0.tar.gz` from the left pane (laptop) to the right pane. Transfer mode must be
    *Binary* (WinSCP shows it in the transfer dialog). Wait for it to finish (~120 kB, instant).
 2. **Unpack and install** in the PuTTY window:
    ```
    pi$ sudo mkdir -p /opt/envlogger
-   pi$ sudo tar xzf ~/envlogger-0.5.19.tar.gz --strip-components=1 -C /opt/envlogger
+   pi$ sudo tar xzf ~/envlogger-0.6.0.tar.gz --strip-components=1 -C /opt/envlogger
    pi$ cd /opt/envlogger && sudo ./scripts/install.sh
    ```
    The installer prints a banner naming the wired interface and warning that the address becomes
@@ -150,10 +148,10 @@ On the laptop, open **Raspberry Pi Imager**.
 | 11 | `firewall` — Firewall, sysctl hardening, SSH settings | silent; `sshd -t` and `nft -c` validate the files; then the *Install complete* box |
 
 
-Linux/macOS alternative: `./scripts/deploy.sh envlogger.local envlogger-0.5.19.tar.gz` does
+Linux/macOS alternative: `./scripts/deploy.sh envlogger.local envlogger-0.6.0.tar.gz` does
 steps 1–2 in one go over `scp`/`ssh`.
 
-→ ends with a boxed **Install complete (v0.5.19). Now: sudo reboot** message. If you do not see it,
+→ ends with a boxed **Install complete (v0.6.0). Now: sudo reboot** message. If you do not see it,
 read `/var/log/envlogger/install.log` — the last lines say which step failed and why.
 
 **Important:** from the next reboot the Pi has the fixed address **192.168.7.1** and no
@@ -166,15 +164,18 @@ route to the internet. Disconnect it from the router.
 1. `pi$ sudo reboot`, unplug from the router, connect the Ethernet lead **directly between
    laptop and Pi**. Set the laptop's Ethernet to DHCP (it receives an address in
    192.168.7.50–99 from the Pi within ~30 s of the link coming up) or to 192.168.7.2/24 manually.
-2. Watch the LEDs on power-up: all four flash → then **yellow** (ready, clock not yet set from a laptop) or **red ×1** (no USB stick — expected right now).
+2. Watch the LEDs on power-up: all four flash → then **yellow** (ready, RTC time only) or
+   **green** (GPS lock already) or **red ×1** (no USB stick — expected right now).
 3. In WinSCP, edit the saved session: host name → `192.168.7.1`, save, open it. Ctrl+P for
    PuTTY, then run the checks:
    ```
    pi$ sudo /opt/envlogger/scripts/verify.sh
    ```
-   → Every line `PASS`, except *USB drive mounted* (no stick yet). Fix any other `FAIL` using Part 10 before continuing.
-4. The `INFO system clock now:` line shows the Pi's idea of the time — it will be wrong. That is
-   expected and is fixed in Part 7 step 3.
+   → Every line `PASS`, except *USB drive mounted* (no stick yet) and possibly *gpsd reporting* /
+   *chrony has sources* / *PPS pulses* until the receiver has a fix (indoors this can take
+   minutes; with no sky view it never will). Fix any other `FAIL` using Part 10 before continuing.
+4. Give the receiver sky view and re-run `verify.sh` after 5 minutes: PPS and gpsd lines should
+   now pass and `chronyc tracking` should show `Reference ID … (PPS)`.
 
 ---
 
@@ -202,16 +203,21 @@ USB line. Record the stick serial in `docs/DEPLOYMENT_LOG.md`.
    WinSCP to copy `/etc/envlogger/tls/cert.pem` to the laptop, double-click it → *Install
    Certificate* → Local Machine → *Trusted Root Certification Authorities*, so the warning goes away.
    Log in with the web user/password you set in Part 4.
-2. **Status**: state READY, USB mounted, time source shown (`SYSCLOCK-UNSET` until step 3).
-3. **Time**:
-   - First make sure the **laptop's** clock is right (Windows Settings → Time → *Sync now*).
-   - Click **Set Pi clock from this laptop's clock**. The message shows how far the Pi's clock
-     moved; source becomes `SYSCLOCK-SET` and the green LED replaces the yellow one. This is audited.
-   - Do this again whenever the unit has been powered off before a run. The run-sheet note at
-     the RUN button is still mandatory — see `SOP_TIME.md` (also under *Time SOP* in the web UI).
+2. **Status**: state READY, USB mounted, time source shown. If it says `RTC`, wait for a fix.
+3. **Time** **and GPS**:
+   - **GPS** page: receiver `/dev/ttyAMA0 @ 115200`, fix 3D, Corrections `DGPS/SBAS` (1–3 min after
+     fix, southern sky needed for EGNOS), PPS *Pulsing* (up to 12 min from cold). Constellations and
+     SBAS are applied at every boot from the config; change them here only if a deployment needs it.
+   - **Time** page: when source shows `GPS+PPS`, click **Write system time to RTC** once.
+     Confirm chrony offset is in the microsecond range.
 4. **Settings** — set for this deployment (every change is audited):
 - `env3.sht30_heater` (default `False`)
+- `gps.constellations` (default `['GPS', 'GALILEO', 'GLONASS', 'SBAS', 'QZSS']`)
+- `gps.nav_rate_hz` (default `1`)
+- `gps.nmea_logging` (default `True`)
 - `gps.raw_ubx_logging` (default `False`)
+- `gps.sbas` (default `True`)
+- `gps.sbas_service` (default `auto`)
 - `imu.accel_range_g` (default `16`)
 - `imu.gyro_range_dps` (default `2000`)
 - `imu.rate_hz` (default `500`)
@@ -219,11 +225,11 @@ USB line. Record the stick serial in `docs/DEPLOYMENT_LOG.md`.
 - `imu.shock_threshold_g` (default `4.0`)
 - `imu.shock_window_ms` (default `20`)
 - `logging.auto_start_on_boot` (default `False`)
-- `logging.position_logging` (default `False`)
+- `logging.position_logging` (default `True`)
 - `logging.rotation_minutes` (default `60`)
 
-   In particular set `imu.rate_hz` / `imu.shock_threshold_g` for the test (`logging.position_logging` and `gps.raw_ubx_logging` only
-   matter once the GPS HAT is fitted). Changes are refused while logging.
+   In particular set `imu.rate_hz` / `imu.shock_threshold_g` for the test and
+   `logging.position_logging` on/off. Changes are refused while logging.
 5. **Audit**: confirm *Chain check: N records verified* and that your setting changes appear
    with your username.
 
@@ -231,8 +237,8 @@ USB line. Record the stick serial in `docs/DEPLOYMENT_LOG.md`.
 
 ## Part 8 — First logging test
 
-1. Look at a reference clock and **write the time down** (this is the SOP habit). Short-press the button → **blue heartbeat**. Tap the enclosure a few times.
-2. After 60 s short-press again, noting the time again → **red+blue flashing** (flushing/unmounting) then **green+blue flashing** (safe to remove).
+1. Short-press the button → **blue heartbeat**. Tap the enclosure a few times.
+2. After 60 s short-press again → **red+blue flashing** (flushing/unmounting) then **green+blue flashing** (safe to remove).
 3. Pull the stick, open it on the laptop. In `SESSION_<timestamp>/`:
    - `meta.json` has `version`, `time_at_start.source`, `position_logging`.
    - `imu_000.csv` has roughly `60 × imu.rate_hz` rows; `imu_summary.csv` 60 rows; `shocks.csv`
@@ -240,8 +246,7 @@ USB line. Record the stick serial in `docs/DEPLOYMENT_LOG.md`.
      `ds18b20_<id>` column per probe (DHT22 values repeat every other row — it updates every 2 s);
      `gps.csv` 60 rows; `health.csv` 6 rows.
    - `sha256sum -c manifest.sha256` → all `OK` (Windows: `certutil -hashfile <file> SHA256`).
-   - Apply your noted times: `python tools\retime.py "<session folder>" --start "YYYY-MM-DD hh:mm:ss" --stop "…" --tz +01:00`
-     → prints the offset (should be near zero here, since you just set the clock) and writes `retimed/`.
+
 4. Reinsert the stick — green LED returns. Web UI → Sessions shows the run.
 5. Hold the button 3 s → all four LEDs steady → wait 20 s → remove power. Re-apply power and confirm it
    returns to READY on its own. Add a line to `docs/DEPLOYMENT_LOG.md`.
@@ -308,7 +313,7 @@ manual steps.
 
 ---
 
-## Appendix A — Every script and configuration file (v0.5.19)
+## Appendix A — Every script and configuration file (v0.6.0)
 
 
 ### `scripts/install.sh`
@@ -387,7 +392,7 @@ step_install_app(){
   [ -f /var/lib/envlogger/web_secret ] || { head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > /var/lib/envlogger/web_secret; chown envlogger:envlogger /var/lib/envlogger/web_secret; chmod 0640 /var/lib/envlogger/web_secret; }
   chown -R root:root "$HERE"; chmod -R a+rX,go-w "$HERE"
   find "$HERE" -name '__pycache__' -type d -exec rm -rf {} + 2>/dev/null || true
-  install -m 0644 "$HERE/system/envlogger.service" "$HERE/system/envlogger-web.service" /etc/systemd/system/
+  install -m 0644 "$HERE/system/envlogger.service" "$HERE/system/envlogger-web.service" "$HERE/system/envlogger-gpsconf.service" /etc/systemd/system/
   sed "s/@UID@/$(id -u envlogger)/; s/@GID@/$(id -g envlogger)/" "$HERE/system/envlogger-usb.service" > /etc/systemd/system/envlogger-usb.service
   chown envlogger:envlogger /var/lib/envlogger /var/log/envlogger; [ -f "$AUDIT" ] && chown envlogger:envlogger "$AUDIT" || true
   install -m 0644 "$HERE/system/99-envlogger-usb.rules" /etc/udev/rules.d/
@@ -461,7 +466,8 @@ step_web(){
 step_systemd_enable(){
   systemctl daemon-reload
   systemctl enable envlogger.service envlogger-web.service nginx.service nftables.service
-  [ "$PROFILE" = gps ] && systemctl enable gpsd.service chrony.service || true
+  if [ "$PROFILE" = gps ]; then systemctl enable gpsd.service chrony.service envlogger-gpsconf.service
+  else systemctl disable envlogger-gpsconf.service 2>/dev/null || true; fi
 }
 
 step_network_static(){
@@ -567,6 +573,10 @@ if [ "$PROFILE" = gps ]; then
   for s in gpsd chrony; do chk "service $s active" "systemctl is-active --quiet $s"; done
   chk "gpsd reporting (TPV)" "timeout 5 gpspipe -w -n 10 | grep -q TPV"
   chk "chrony has sources" "chronyc sources | grep -qE 'GPS|PPS'"
+  chk "receiver config service ran OK" "systemctl show envlogger-gpsconf -p Result | grep -q success"
+  chk "SBAS enabled in receiver" "UBXOPTS='-P 18' timeout 20 ubxtool -w 2 -p CFG-GNSS | grep -A1 'gnssId 1 ' | grep -qi 'x0101000[1-9]\|enabled'"
+  chk "SBAS corrections being applied (DGPS status)" "timeout 8 gpspipe -w -n 20 | grep -q '\"status\":2'"
+  chk "GPS page API" "curl -ks -o /dev/null -w '%{http_code}' --unix-socket /run/envlogger/web.sock http://localhost/api/gps | grep -q 200"
 fi
 IFACE="$(ip -o link show | awk -F': ' '$2 ~ /^(eth|en)/ {print $2; exit}')"; echo "Wired interface: $IFACE"
 chk "$IFACE is 192.168.7.1" "ip -4 addr show $IFACE | grep -q '192.168.7.1/24'"
@@ -775,7 +785,7 @@ if __name__ == "__main__":
 
 [logging]
 auto_start_on_boot = false     # start a session as soon as USB + sensors are ready
-position_logging = false       # log lat/lon/alt/speed/track (time is ALWAYS logged)
+position_logging = true        # log lat/lon/alt/speed/track (time is ALWAYS logged)
 rotation_minutes = 60          # start new imu_NNN.csv every N minutes
 session_prefix = "SESSION"
 fsync_interval_s = 1.0
@@ -809,13 +819,27 @@ qmp6988_address = 0x70
 sht30_heater = false
 
 [gps]
-# BUILD PROFILE. false = "sysclock" profile: no GPS HAT, no RTC; the Pi system clock is used and
-# the operator notes the wall-clock time at the run button (see docs/SOP_TIME.md). The installer
-# then skips gpsd/chrony/PPS. true = "gps" profile with the Uputronics HAT (GPS+PPS+RTC).
-enabled = false
-raw_ubx_logging = false        # copy raw UBX/NMEA stream to session (post-processing)
+# BUILD PROFILE. true = "gps" profile (MK2): Uputronics GPS/RTC HAT fitted, GPS+PPS+RTC time.
+# false = "sysclock" profile (MK1): no HAT; operator notes the time at the run button (docs/SOP_TIME.md).
+enabled = true
+nmea_logging = true            # write raw NMEA sentences (RMC/GGA/GSA/GSV/ZDA...) to nmea.log in each session
+raw_ubx_logging = false        # copy raw UBX binary stream to session (post-processing)
 gpsd_host = "127.0.0.1"
 gpsd_port = 2947
+# Receiver configuration applied at every boot by envlogger-gpsconf.service and saved to the
+# module's flash. M8: at most 3 of GPS/GALILEO/BEIDOU/GLONASS; SBAS and QZSS need GPS.
+constellations = ["GPS", "GALILEO", "GLONASS", "SBAS", "QZSS"]
+sbas = true                    # use SBAS differential corrections (EGNOS in the UK)
+sbas_service = "auto"          # auto | egnos | waas | msas | gagan
+nav_rate_hz = 1
+
+[display]
+enabled = false                # 3.12" 256x64 SSD1322 OLED on SPI0 (MK2 - driver lands in 0.6.1)
+spi_port = 0
+spi_device = 0                 # CE0 = GPIO8 (pin 24)
+gpio_dc = 5                    # pin 29
+gpio_rst = 6                   # pin 31
+dim_after_s = 300
 
 [gpio]
 button = 17
@@ -944,6 +968,27 @@ dhcp-authoritative
 log-dhcp
 ```
 
+### `system/envlogger-gpsconf.service`
+```ini
+[Unit]
+Description=envlogger: apply and save u-blox receiver configuration (constellations, SBAS, rate)
+After=gpsd.service
+Wants=gpsd.service
+Before=envlogger.service
+
+[Service]
+Type=oneshot
+User=envlogger
+Group=envlogger
+Environment=PYTHONPATH=/opt/envlogger
+WorkingDirectory=/var/lib/envlogger
+ExecStart=/usr/bin/python3 -m envlogger.gpsconf
+TimeoutStartSec=150
+
+[Install]
+WantedBy=multi-user.target
+```
+
 ### `system/envlogger-usb.service`
 ```ini
 [Unit]
@@ -998,7 +1043,7 @@ Description=Environmental data logger daemon
 Documentation=file:///opt/envlogger/docs/BUILD_GUIDE.md
 # Time sources (gps profile only; absent units are ignored) must be up before we log.
 # USB automount is handled by udev independently.
-After=local-fs.target gpsd.service chrony.service systemd-udev-settle.service
+After=local-fs.target gpsd.service chrony.service envlogger-gpsconf.service systemd-udev-settle.service
 
 [Service]
 Type=simple

@@ -38,6 +38,7 @@ manual = true
 requires = []
 body = """
 Follow the wiring table and construction notes in the *Hardware* section of this guide.
+MK2 stack: Pi → pass-through breakout (sensors, button, LEDs, OLED) → GPS HAT on 20 mm standoffs.
 Do this with the Pi **powered off**. LEDs: long leg (anode) to the resistor and GPIO, short leg to GND.
 """
 
@@ -152,6 +153,8 @@ sudo /opt/envlogger/scripts/verify.sh
 `verify.sh` checks I2C addresses, 1-Wire probes, the USB mount, all services and the firewall
 (plus PPS, gpsd and chrony on the gps profile). Then open **https://192.168.7.1/** and confirm
 the status page shows READY: green LED = time good, yellow = time not yet set/locked.
+On the gps profile also open the **GPS** page: fix 3D, Corrections DGPS/SBAS, PPS pulsing — see
+`docs/GPS_FIRST_BOOT.md` for the expected timings.
 """
 
 [[step]]

@@ -1,11 +1,11 @@
 # Environmental Data Logger — Build Guide
 
-**Firmware version 0.5.19** · generated 2026-09-17 15:12 UTC from repository state.
+**Firmware version 0.6.0** · generated 2026-12-18 12:29 UTC from repository state.
 This document is regenerated on every release by `tools/release.sh`; do not edit by hand.
 Ordering of install steps and service start-up was verified by `tools/check_order.py`
-(OK; install order: install_packages -> create_users -> install_app -> boot_config -> time_services -> usb_automount -> sudoers -> web -> systemd_enable -> network_static -> firewall; service order: envlogger-usb.service -> envlogger.service -> envlogger-web.service).
+(OK; install order: install_packages -> create_users -> install_app -> boot_config -> time_services -> usb_automount -> sudoers -> web -> systemd_enable -> network_static -> firewall; service order: envlogger-gpsconf.service -> envlogger-usb.service -> envlogger.service -> envlogger-web.service).
 
-**Build profile: `sysclock`** — no GPS HAT and no RTC. Timestamps come from the Pi system clock, which is accurate *relative* to the session start but not absolute; the operator notes the wall-clock time at the RUN button and `tools/retime.py` applies it afterwards. **Read `docs/SOP_TIME.md`.**
+**Build profile: `gps`** — Uputronics GPS/RTC HAT fitted; timestamps disciplined by GPS+PPS.
 
 ## 0. Hardware summary (this build)
 | Part | Fitted | Interface | GPIO (pin) |
@@ -16,7 +16,8 @@ Ordering of install steps and service start-up was verified by `tools/check_orde
 | M5Stack 6-axis IMU (MPU6886) | yes | I2C 0x68 | 2/3 (3/5) |
 | Push button | yes | to GND | 17 (11) |
 | LEDs red / yellow / green / blue | yes | active high | 22/23/24/25 |
-| Uputronics GPS/RTC HAT | **future** — pins reserved | UART, PPS, I2C | 14/15, 18 |
+| Uputronics GPS/RTC HAT | yes (MK2) | UART, PPS, I2C 0x42/0x52 | 14/15, 18 |
+| 3.12" 256×64 OLED (SSD1322, 4-wire SPI) | pins reserved — driver in 0.6.1 | SPI0 | MOSI 10, SCLK 11, CS 8, DC 5, RST 6 |
 | M5Stack ENV III (SHT30 + QMP6988) | no (optional) | I2C 0x44/0x70 | 2/3 |
 
 ## 1. What it does
@@ -26,22 +27,24 @@ LEDs (red, yellow, green, blue), a web interface on a fixed IP for setup and dow
 
 ## 2. Hardware
 
-### 2.1 Pin allocation (directly on the Pi's 40-pin header; GPS rows are unused but kept reserved)
+### 2.1 Pin allocation (all via the GPS HAT's stacking header)
 | Function | GPIO | Header pin | Connects to |
 |---|---|---|---|
 | 3V3 | — | 1 | DS18B20 VDD + 1-Wire pull-up; DHT22 VCC + pull-up |
-| 5V | — | 2, 4 | Grove red wire (IMU) |
+| 5V | — | 2, 4 | Grove red wire (IMU), GPS HAT super-caps |
 | GND | — | 6, 9, 14, 20, 25, 30, 34, 39 | All sensors, button |
-| I2C1 SDA / SCL | 2 / 3 | 3 / 5 | MPU6886 0x68 (Grove white = SDA, yellow = SCL) |
+| I2C1 SDA / SCL | 2 / 3 | 3 / 5 | GPS 0x42, RTC 0x52, MPU6886 0x68 (Grove white = SDA, yellow = SCL) |
 | 1-Wire | 4 | 7 | DS18B20 data (yellow) + 4.7 kΩ to 3V3 |
 | DHT22 data | 27 | 13 | DHT22 DATA + 10 kΩ to 3V3 (omit if the module has one) |
-| UART TXD / RXD | 14 / 15 | 8 / 10 | reserved for a future GPS HAT — leave free |
-| PPS | 18 | 12 | reserved — leave free |
+| UART TXD / RXD | 14 / 15 | 8 / 10 | GPS HAT (do not connect anything else) |
+| PPS | 18 | 12 | GPS HAT time pulse (do not connect anything else) |
 | Button | 17 | 11 | Momentary switch to GND (internal pull-up) |
 | LED red | 22 | 15 | 330 Ω → red LED anode; cathode → GND |
 | LED yellow | 23 | 16 | 330 Ω → yellow LED anode; cathode → GND |
 | LED green | 24 | 18 | 330 Ω → green LED anode; cathode → GND |
 | LED blue | 25 | 22 | 330 Ω → blue LED anode; cathode → GND |
+| OLED SPI | 10 / 11 / 8 | 19 / 23 / 24 | MOSI / SCLK / CS (CE0) — SSD1322 module, 3V3 logic |
+| OLED DC / RST | 5 / 6 | 29 / 31 | data/command and reset |
 | Reserved | 0, 1 | 27, 28 | HAT ID EEPROM — leave unconnected |
 
 Four discrete LEDs, active high (`led_active_high = True`): GPIO high lights the LED. Order them
@@ -49,21 +52,23 @@ on the panel **red · yellow · green · blue** and label them **FAULT · CLOCK 
 button **RUN / STOP — hold 3 s to shut down** and the USB socket **ENVLOG exFAT — remove only when READY+LOGGING flash**.
 
 ### 2.2 Construction sequence
-1. Fit heatsinks. No HAT: sensors connect straight to the 40-pin header, ideally via a small
-   terminal-block breakout HAT or a 40-pin ribbon to a screw-terminal board (BOM #8).
-2. Fit standoffs to mount the Pi in the enclosure.
+1. Fit heatsinks. Plug the **pass-through** terminal-block breakout (female below, male pins above)
+   onto the Pi; all sensor, button, LED and OLED wiring goes to its terminals.
+2. Fit the 20 mm standoffs from the HAT box and seat the GPS HAT on the breakout's top pins using
+   the header with the embossed S, logo up, LEDs and SMA visible. The HAT must not sit on any tall
+   component; check ~8 mm clearance.
 3. Solder a small breakout (or use a terminal-block HAT) carrying: the 4.7 kΩ pull-up between
    GPIO4 and 3V3; three 330 Ω resistors, one per LED; screw terminals for the button and
    DS18B20. Keep the 1-Wire lead under 3 m or use shielded cable.
 4. Wire the IMU's Grove lead to 5V / GND / SDA / SCL.
    The IMU cable should be as short as practical (I2C at 400 kHz; keep under 1 m).
    DHT22: VCC → 3V3, GND → GND, DATA → GPIO27 with 10 kΩ to 3V3; lead ≤ 1 m.
-5. Mount the enclosure: Pi on standoffs, glands for DS18B20/DHT22/IMU/power,
+5. Mount the enclosure: Pi on standoffs, glands for DS18B20/DHT22/IMU/power/antenna,
    panel-mount RJ45 and USB coupler, LEDs and button on the lid.
 6. The IMU unit must be bolted or hard-taped to the test article, not to the enclosure. The DHT22
    must sit outside the warm air around the Pi (external, shaded, on a lead) — inside the box it
    would read the Pi's heat, several degrees high and correspondingly low in %RH.
-7. (No antenna in this profile.)
+7. Antenna: active patch with sky view; SMA to the HAT.
 8. Power: USB-C from the official PSU or a 5.1 V/3 A buck; add the optional UPS if clean
    shutdown on power loss is required.
 
@@ -75,15 +80,16 @@ button **RUN / STOP — hold 3 s to shut down** and the USB socket **ENVLOG exFA
 | 2 | Waterproof DS18B20 probe + 4.7 kΩ resistor ("extras" kit) | 1-Wire on GPIO4 |
 | 3 | DHT22 / AM2302 humidity-temperature sensor (3-pin module with pull-up, or bare sensor + 10 kΩ) | GPIO27 via kernel dht11 driver |
 | 4 | M5Stack 6-Axis IMU Unit (MPU6886) | I2C 0x68, Grove |
-| 5 | *(future)* Uputronics GPS/RTC Expansion Board (v6.3) | u-blox M8, RV-3028 RTC, PPS on GPIO18. Enable with `[gps] enabled = true`; needs BOM #6, #8 (stacking header) and #16 |
+| 5 | **MK2** Uputronics GPS/RTC Expansion Board (V6.x) | u-blox M8, RV-3028 RTC, PPS on GPIO18; stacks on the pass-through breakout with the 20 mm standoffs supplied. Needs #6 and #16 |
+| 5b | **MK2** 3.12" 256×64 OLED module, SSD1322, 4-wire SPI (e.g. "M312-25664-16" type, NHD-3.12-25664UC, DM-OLED312-640) | 7 wires: 3V3, GND, SCLK, MOSI, CS, DC, RST. Check BS0/BS1 set for 4-wire SPI |
 | 5a | *(optional, not fitted)* M5Stack ENV III Unit (SHT30 + QMP6988) | `[env3] enabled = true` adds humidity/pressure on I2C 0x44/0x70 |
 
 ## Extra parts needed
 | # | Item | Why | Qty |
 |---|------|-----|-----|
-| 6 | *(future, with GPS HAT)* Active GPS antenna, 3 V, SMA (e.g. 28 dB, 5 m) | HAT has no onboard antenna | 1 |
+| 6 | **MK2** Active GPS antenna, 3 V, SMA (e.g. 28 dB, 5 m) | HAT has no onboard antenna | 1 |
 | 7 | Industrial / high-endurance USB flash drive, 32–128 GB | Log storage; formatted exFAT, label `ENVLOG`. Buy two so one is always ready | 2 |
-| 8 | Terminal-block breakout HAT (screw terminals for all 40 pins) | Screw terminals for sensors, button and LEDs, directly on the Pi. When the GPS HAT is added later: an extra-tall 2×20 stacking header so this sits above the HAT | 1 |
+| 8 | **Pass-through** terminal-block breakout (female 2×20 below, male 2×20 above, screw terminals) | Sits between Pi and GPS HAT; carries sensors, button, LEDs, OLED | 1 |
 | 9 | Grove → female-Dupont/breakout cable | IMU to the header | 1 (2 + hub if ENV III fitted) |
 | 10 | Discrete 5 mm LEDs: red, yellow, green, blue + four panel-mount holders | Status (fit in that order) | 4 |
 | 11 | Resistors 330 Ω (×4; 150 Ω for the blue if dim), 4.7 kΩ (×1 if not in kit), 10 kΩ (×1 if DHT22 is a bare sensor) | LED current limit; 1-Wire and DHT22 pull-ups | 6 |
@@ -91,7 +97,7 @@ button **RUN / STOP — hold 3 s to shut down** and the USB socket **ENVLOG exFA
 | 13 | IP65/66 ABS or die-cast enclosure with mounting flanges, ~200×120×75 mm | Field housing | 1 |
 | 14 | Cable glands M12 (×4–5) | DS18B20, DHT22, IMU, power (+ antenna) | 5 |
 | 15 | Panel-mount RJ45 (IP67) and USB-A (IP67) couplers | Laptop connection and stick access without opening the box | 1 each |
-| 16 | *(future, with GPS HAT)* Panel-mount SMA bulkhead | | 1 |
+| 16 | **MK2** Panel-mount SMA bulkhead | | 1 |
 | 17 | Power: official 5.1 V 3 A USB-C PSU **or** 9–36 V → 5 V 3 A buck converter + panel-mount USB-C / screw terminals | Field power from vehicle/plant supply | 1 |
 | 18a | Optional (sysclock profile): RV-3028 RTC breakout on I2C 0x52 | Removes the need for the operator time note. Do **not** use DS3231/PCF8523 (0x68 clashes with the IMU) | 1 |
 | 18 | Optional: UPS HAT/PiJuice-style supercap board or small 12 V SLA + buck | Clean shutdown on power loss (otherwise rely on read-only root) | 1 |
@@ -134,6 +140,7 @@ This must happen **before** the static-IP and firewall steps, which remove inter
 *Phase: 2. Hardware*
 
 Follow the wiring table and construction notes in the *Hardware* section of this guide.
+MK2 stack: Pi → pass-through breakout (sensors, button, LEDs, OLED) → GPS HAT on 20 mm standoffs.
 Do this with the Pi **powered off**. LEDs: long leg (anode) to the resistor and GPIO, short leg to GND.
 
 
@@ -218,6 +225,8 @@ sudo /opt/envlogger/scripts/verify.sh
 `verify.sh` checks I2C addresses, 1-Wire probes, the USB mount, all services and the firewall
 (plus PPS, gpsd and chrony on the gps profile). Then open **https://192.168.7.1/** and confirm
 the status page shows READY: green LED = time good, yellow = time not yet set/locked.
+On the gps profile also open the **GPS** page: fix 3D, Corrections DGPS/SBAS, PPS pulsing — see
+`docs/GPS_FIRST_BOOT.md` for the expected timings.
 
 
 ### 3.17 Make the SD card read-only (overlay filesystem) **(manual)**
@@ -246,9 +255,8 @@ ext4 journal. Record the choice in the change log.
 
 ## 4. Service start-up order
 Derived from the `After=`/`Requires=` declarations in `system/*.service` and checked for
-cycles. Kernel overlays (I2C, 1-Wire) load before user space; `fake-hwclock` restores the last saved
-time early in boot, so timestamps are monotonic and "recent" but not absolute (see SOP). gpsd
-and chrony are not installed in this profile; the `After=` references to them are inert.
+cycles. Kernel overlays (I2C, 1-Wire, PPS, RTC) load before user space; the kernel sets the
+system clock from the RV-3028 RTC at boot, so timestamps are always at least RTC-quality.
 
 ```mermaid
 flowchart LR
@@ -265,11 +273,13 @@ flowchart LR
 
 Unit ordering as declared:
 
+- `envlogger-gpsconf.service` — After: gpsd.service; Requires: —; Wants: gpsd.service
+
 - `envlogger-usb.service` — After: local-fs.target; Requires: —; Wants: —
 
 - `envlogger-web.service` — After: envlogger.service, network.target; Requires: envlogger.service; Wants: —
 
-- `envlogger.service` — After: local-fs.target, gpsd.service, chrony.service, systemd-udev-settle.service; Requires: —; Wants: —
+- `envlogger.service` — After: local-fs.target, gpsd.service, chrony.service, envlogger-gpsconf.service, systemd-udev-settle.service; Requires: —; Wants: —
 
 
 Runtime sequence inside the daemon on power-up: LED white blink (boot) → probe sensors →
@@ -282,10 +292,10 @@ READY (green LED if time is good, yellow if not) → if
 | LEDs (R·Y·G·B) | Meaning |
 |---|---|
 | All four flashing | Booting / daemon starting |
-| Green steady | Ready: USB mounted, sensors OK, time good (clock set from the laptop since power-up) |
-| Yellow steady | Ready, but time NOT set since power-up (restored from last save) — still fine to log; note the time on the run sheet |
+| Green steady | Ready: USB mounted, sensors OK, time good (GPS or GPS+PPS) |
+| Yellow steady | Ready, but time from RTC only (no GPS lock yet — normal for the first minute; up to 12 min for PPS) |
 | Blue heartbeat (1/s) | Logging (time good) |
-| Blue then yellow heartbeat | Logging with unset time |
+| Blue then yellow heartbeat | Logging with RTC-only time |
 | Red + blue flashing together | Stopping: flushing files, writing manifest, unmounting — do not pull the stick |
 | Green + blue flashing together | USB unmounted — safe to remove |
 | All four steady | Shutting down — wait 20 s, then remove power |
@@ -302,14 +312,25 @@ Hold ≥ 3.0 s: clean shutdown (stops logging first). All four LEDs go steady; w
 ### 5.3 Web interface
 Connect a laptop to the Ethernet port (DHCP or 192.168.7.2/24), browse to
 **https://192.168.7.1/**, accept/import the certificate, log in. Pages: Status (start/stop,
-eject, shutdown, live time/USB state), Time (set the Pi clock from the laptop; GPS controls appear when the HAT is enabled),
+eject, shutdown, live time/USB state), Time (chrony tracking and sources, RTC
+read/write, step clock, u-blox constellation/rate presets, save to flash, cold start),
 Settings (runtime keys below), Sessions (browse and download), Audit, and these documents.
 
 Runtime-adjustable settings (all changes audited, refused while logging):
 
 - `env3.sht30_heater` (currently `False`)
 
+- `gps.constellations` (currently `['GPS', 'GALILEO', 'GLONASS', 'SBAS', 'QZSS']`)
+
+- `gps.nav_rate_hz` (currently `1`)
+
+- `gps.nmea_logging` (currently `True`)
+
 - `gps.raw_ubx_logging` (currently `False`)
+
+- `gps.sbas` (currently `True`)
+
+- `gps.sbas_service` (currently `auto`)
 
 - `imu.accel_range_g` (currently `16`)
 
@@ -325,7 +346,7 @@ Runtime-adjustable settings (all changes audited, refused while logging):
 
 - `logging.auto_start_on_boot` (currently `False`)
 
-- `logging.position_logging` (currently `False`)
+- `logging.position_logging` (currently `True`)
 
 - `logging.rotation_minutes` (currently `60`)
 
@@ -343,12 +364,13 @@ Each session is a directory `SESSION_YYYYMMDD_HHMMSSZ/` on the stick:
            gps.csv            1 Hz: fix, sats, DOP, GPS time; position only if enabled
            health.csv         CPU temp, throttle flags, free space, chrony offset
            events.log         human-readable start/stop/errors
+           nmea.log           gps profile: raw NMEA sentences, '<unix_ns>\t$GxRMC,...' (voyage replay)
            raw_ubx.bin        optional raw receiver stream
            manifest.sha256    written at stop; sha256 of every file above
 ```
 
 Rows carry `unix_ns` (system clock, GPS-disciplined), `mono_ns` (monotonic, immune to clock
-steps) and `time_source` (`SYSCLOCK-SET` = operator set the clock this boot, `SYSCLOCK-UNSET` = restored at boot, absolute time wrong — apply the run-sheet time with `tools/retime.py`). To align streams after a clock
+steps) and `time_source` (`GPS+PPS`, `GPS`, `RTC`, `UNSYNC`). To align streams after a clock
 step, use `mono_ns`. IMU sample times are back-dated from the FIFO read time at the configured
 ODR; treat them as accurate to one poll interval (20 ms) in absolute terms and to the
 ODR period relative to each other.
@@ -362,8 +384,25 @@ ODR period relative to each other.
   visible in the web UI, verifiable with `python3 -m envlogger.audit <file> verify`).
 
 ## 7. Changelog (this release)
-## [0.5.19] - 2026-09-17
-### Changed
-- Panel labels defined (FAULT · CLOCK NOT SET · READY · LOGGING; RUN / STOP; USB socket) and every
-  LED state - single lights, flash counts and combinations - fully described in the Quick Start and
-  in a new SOP §1.1 reference table; build guide construction notes updated.
+## [0.6.0] - 2026-12-18  — MK2
+### Added
+- **GPS profile is the default** (Uputronics GPS/RTC HAT fitted). Position logging on by default.
+- `envlogger-gpsconf.service`: at every boot applies the declared receiver configuration —
+  constellations (default GPS+Galileo+GLONASS+QZSS), **SBAS on** (EGNOS by default via
+  *search all*), navigation rate — saves it to the module's flash and audits the read-back.
+- **GPS page** in the web UI (modelled on the Sentinel GPS page): status strip (receiver, fix,
+  sats used/in view, PPS pulsing, HDOP, corrections state, position), live sky view, per-
+  constellation C/N₀ bars, constellation checkboxes with channel counts, SBAS enable + service
+  selector, receiver module/firmware/SBAS read-back, nav-rate control. All applies go through the
+  daemon, are validated (M8 rules), saved to flash and audited. Live JSON at `/api/gps`.
+- `nmea.log` per session: raw NMEA sentences from gpsd, each prefixed `<unix_ns>\t` (for voyage
+  replay). `gps.csv` gains `fix_quality` (GNSS / DGPS-SBAS / RTK…).
+- `envlogger/ubx.py`: CFG-GNSS / CFG-SBAS / MON-VER read-back and apply; `priv.ubxtool_args()` with a
+  strict token allow-list (only a CFG-SBAS raw payload may be sent).
+- PPS liveness from `/sys/class/pps/pps0/assert`; gpsd DEVICES captured (path, baud).
+- `[display]` config section and SPI0/GPIO5/GPIO6 reserved for the 3.12" SSD1322 OLED (driver 0.6.1).
+- Docs: `GPS_FIRST_BOOT.md` (timings, verify lines, faults), BOM/README/guides for the MK2 stack
+  (Pi → pass-through breakout → HAT), SOP/Quick Start MK1-vs-MK2 notes.
+### Notes
+- Tested here against a simulated gpsd; first hardware run of the gps profile is still to come.
+- NMEA 2000 remains out of scope.

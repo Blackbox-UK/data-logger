@@ -7,15 +7,16 @@
 | 2 | Waterproof DS18B20 probe + 4.7 kΩ resistor ("extras" kit) | 1-Wire on GPIO4 |
 | 3 | DHT22 / AM2302 humidity-temperature sensor (3-pin module with pull-up, or bare sensor + 10 kΩ) | GPIO27 via kernel dht11 driver |
 | 4 | M5Stack 6-Axis IMU Unit (MPU6886) | I2C 0x68, Grove |
-| 5 | *(future)* Uputronics GPS/RTC Expansion Board (v6.3) | u-blox M8, RV-3028 RTC, PPS on GPIO18. Enable with `[gps] enabled = true`; needs BOM #6, #8 (stacking header) and #16 |
+| 5 | **MK2** Uputronics GPS/RTC Expansion Board (V6.x) | u-blox M8, RV-3028 RTC, PPS on GPIO18; stacks on the pass-through breakout with the 20 mm standoffs supplied. Needs #6 and #16 |
+| 5b | **MK2** 3.12" 256×64 OLED module, SSD1322, 4-wire SPI (e.g. "M312-25664-16" type, NHD-3.12-25664UC, DM-OLED312-640) | 7 wires: 3V3, GND, SCLK, MOSI, CS, DC, RST. Check BS0/BS1 set for 4-wire SPI |
 | 5a | *(optional, not fitted)* M5Stack ENV III Unit (SHT30 + QMP6988) | `[env3] enabled = true` adds humidity/pressure on I2C 0x44/0x70 |
 
 ## Extra parts needed
 | # | Item | Why | Qty |
 |---|------|-----|-----|
-| 6 | *(future, with GPS HAT)* Active GPS antenna, 3 V, SMA (e.g. 28 dB, 5 m) | HAT has no onboard antenna | 1 |
+| 6 | **MK2** Active GPS antenna, 3 V, SMA (e.g. 28 dB, 5 m) | HAT has no onboard antenna | 1 |
 | 7 | Industrial / high-endurance USB flash drive, 32–128 GB | Log storage; formatted exFAT, label `ENVLOG`. Buy two so one is always ready | 2 |
-| 8 | Terminal-block breakout HAT (screw terminals for all 40 pins) | Screw terminals for sensors, button and LEDs, directly on the Pi. When the GPS HAT is added later: an extra-tall 2×20 stacking header so this sits above the HAT | 1 |
+| 8 | **Pass-through** terminal-block breakout (female 2×20 below, male 2×20 above, screw terminals) | Sits between Pi and GPS HAT; carries sensors, button, LEDs, OLED | 1 |
 | 9 | Grove → female-Dupont/breakout cable | IMU to the header | 1 (2 + hub if ENV III fitted) |
 | 10 | Discrete 5 mm LEDs: red, yellow, green, blue + four panel-mount holders | Status (fit in that order) | 4 |
 | 11 | Resistors 330 Ω (×4; 150 Ω for the blue if dim), 4.7 kΩ (×1 if not in kit), 10 kΩ (×1 if DHT22 is a bare sensor) | LED current limit; 1-Wire and DHT22 pull-ups | 6 |
@@ -23,7 +24,7 @@
 | 13 | IP65/66 ABS or die-cast enclosure with mounting flanges, ~200×120×75 mm | Field housing | 1 |
 | 14 | Cable glands M12 (×4–5) | DS18B20, DHT22, IMU, power (+ antenna) | 5 |
 | 15 | Panel-mount RJ45 (IP67) and USB-A (IP67) couplers | Laptop connection and stick access without opening the box | 1 each |
-| 16 | *(future, with GPS HAT)* Panel-mount SMA bulkhead | | 1 |
+| 16 | **MK2** Panel-mount SMA bulkhead | | 1 |
 | 17 | Power: official 5.1 V 3 A USB-C PSU **or** 9–36 V → 5 V 3 A buck converter + panel-mount USB-C / screw terminals | Field power from vehicle/plant supply | 1 |
 | 18a | Optional (sysclock profile): RV-3028 RTC breakout on I2C 0x52 | Removes the need for the operator time note. Do **not** use DS3231/PCF8523 (0x68 clashes with the IMU) | 1 |
 | 18 | Optional: UPS HAT/PiJuice-style supercap board or small 12 V SLA + buck | Clean shutdown on power loss (otherwise rely on read-only root) | 1 |

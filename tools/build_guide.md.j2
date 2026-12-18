@@ -16,7 +16,8 @@ Ordering of install steps and service start-up was verified by `tools/check_orde
 | M5Stack 6-axis IMU (MPU6886) | {{ "yes" if cfg.imu.enabled else "no" }} | I2C 0x68 | 2/3 (3/5) |
 | Push button | yes | to GND | {{ cfg.gpio.button }} ({{ pin(cfg.gpio.button) }}) |
 | LEDs red / yellow / green / blue | yes | active high | {{ cfg.gpio.led_red }}/{{ cfg.gpio.led_yellow }}/{{ cfg.gpio.led_green }}/{{ cfg.gpio.led_blue }} |
-| Uputronics GPS/RTC HAT | {{ "yes" if profile == "gps" else "**future** — pins reserved" }} | UART, PPS, I2C | 14/15, 18 |
+| Uputronics GPS/RTC HAT | {{ "yes (MK2)" if profile == "gps" else "no — pins reserved" }} | UART, PPS, I2C 0x42/0x52 | 14/15, 18 |
+| 3.12" 256×64 OLED (SSD1322, 4-wire SPI) | {{ "yes" if cfg.display.enabled else "pins reserved — driver in 0.6.1" }} | SPI0 | MOSI 10, SCLK 11, CS 8, DC {{ cfg.display.gpio_dc }}, RST {{ cfg.display.gpio_rst }} |
 | M5Stack ENV III (SHT30 + QMP6988) | {{ "yes" if cfg.env3.enabled else "no (optional)" }} | I2C 0x44/0x70 | 2/3 |
 
 ## 1. What it does
@@ -43,6 +44,8 @@ LEDs (red, yellow, green, blue), a web interface on a fixed IP for setup and dow
 | LED yellow | {{ cfg.gpio.led_yellow }} | {{ pin(cfg.gpio.led_yellow) }} | 330 Ω → yellow LED anode; cathode → GND |
 | LED green | {{ cfg.gpio.led_green }} | {{ pin(cfg.gpio.led_green) }} | 330 Ω → green LED anode; cathode → GND |
 | LED blue | {{ cfg.gpio.led_blue }} | {{ pin(cfg.gpio.led_blue) }} | 330 Ω → blue LED anode; cathode → GND |
+| OLED SPI | 10 / 11 / 8 | 19 / 23 / 24 | MOSI / SCLK / CS (CE0) — SSD1322 module, 3V3 logic |
+| OLED DC / RST | {{ cfg.display.gpio_dc }} / {{ cfg.display.gpio_rst }} | {{ pin(cfg.display.gpio_dc) }} / {{ pin(cfg.display.gpio_rst) }} | data/command and reset |
 | Reserved | 0, 1 | 27, 28 | HAT ID EEPROM — leave unconnected |
 
 Four discrete LEDs, active high (`led_active_high = {{ cfg.gpio.led_active_high }}`): GPIO high lights the LED. Order them
@@ -50,9 +53,11 @@ on the panel **red · yellow · green · blue** and label them **FAULT · CLOCK 
 button **RUN / STOP — hold 3 s to shut down** and the USB socket **ENVLOG exFAT — remove only when READY+LOGGING flash**.
 
 ### 2.2 Construction sequence
-{% if profile == "gps" %}1. Fit the supplied Samtec stacking header to the GPS HAT if not pre-fitted; fit the extra-tall
-   stacking header (BOM #8) on top so the pins protrude above the HAT.
-2. Fit 11 mm standoffs, mount the HAT on the Pi, screw down. Fit heatsinks first.{% else %}1. Fit heatsinks. No HAT: sensors connect straight to the 40-pin header, ideally via a small
+{% if profile == "gps" %}1. Fit heatsinks. Plug the **pass-through** terminal-block breakout (female below, male pins above)
+   onto the Pi; all sensor, button, LED and OLED wiring goes to its terminals.
+2. Fit the 20 mm standoffs from the HAT box and seat the GPS HAT on the breakout's top pins using
+   the header with the embossed S, logo up, LEDs and SMA visible. The HAT must not sit on any tall
+   component; check ~8 mm clearance.{% else %}1. Fit heatsinks. No HAT: sensors connect straight to the 40-pin header, ideally via a small
    terminal-block breakout HAT or a 40-pin ribbon to a screw-terminal board (BOM #8).
 2. Fit standoffs to mount the Pi in the enclosure.{% endif %}
 3. Solder a small breakout (or use a terminal-block HAT) carrying: the 4.7 kΩ pull-up between
@@ -120,7 +125,7 @@ READY (green LED if time is good, yellow if not) → if
 |---|---|
 | All four flashing | Booting / daemon starting |
 | Green steady | Ready: USB mounted, sensors OK, time good ({% if profile == "gps" %}GPS or GPS+PPS{% else %}clock set from the laptop since power-up{% endif %}) |
-| Yellow steady | Ready, but time {% if profile == "gps" %}from RTC only (no GPS lock yet){% else %}NOT set since power-up (restored from last save) — still fine to log; note the time on the run sheet{% endif %} |
+| Yellow steady | Ready, but time {% if profile == "gps" %}from RTC only (no GPS lock yet — normal for the first minute; up to 12 min for PPS){% else %}NOT set since power-up (restored from last save) — still fine to log; note the time on the run sheet{% endif %} |
 | Blue heartbeat (1/s) | Logging (time good) |
 | Blue then yellow heartbeat | Logging with {% if profile == "gps" %}RTC-only{% else %}unset{% endif %} time |
 | Red + blue flashing together | Stopping: flushing files, writing manifest, unmounting — do not pull the stick |

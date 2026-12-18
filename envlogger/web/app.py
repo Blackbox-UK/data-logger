@@ -103,6 +103,44 @@ def time_action():
         flash(f"{a} failed: {e}", "err")
     return redirect(url_for("time_page"))
 
+@app.route("/gps")
+def gps_page():
+    st, err = _status_or_none()
+    return render_template("gps.html", st=st, err=err,
+                           gnss_names=["GPS", "SBAS", "GALILEO", "BEIDOU", "QZSS", "GLONASS"],
+                           sbas_services=[("auto", "Search all (recommended)"), ("egnos", "EGNOS (Europe)"),
+                                          ("waas", "WAAS (North America)"), ("msas", "MSAS (Japan)"), ("gagan", "GAGAN (India)")])
+
+@app.route("/api/gps")
+def api_gps():
+    try: return jsonify(rpc("gps_detail"))
+    except Exception as e: return jsonify({"error": str(e)}), 503
+
+@app.route("/api/gps/receiver")
+def api_gps_receiver():
+    try: return jsonify(rpc("gps_receiver"))
+    except Exception as e: return jsonify({"error": str(e)}), 503
+
+@app.post("/gps/apply")
+def gps_apply():
+    what = request.form.get("section", "")
+    args = {}
+    if what == "constellations":
+        args["constellations"] = request.form.getlist("gnss")
+    elif what == "sbas":
+        args["sbas"] = "true" if request.form.get("sbas") == "on" else "false"
+        args["sbas_service"] = request.form.get("sbas_service", "auto")
+    elif what == "rate":
+        args["nav_rate_hz"] = request.form.get("nav_rate_hz", "1")
+    else:
+        abort(400)
+    try:
+        r = rpc("gps_apply", args)
+        flash(f"receiver updated and saved to flash: enabled {', '.join(r['readback'])}; SBAS {r['sbas']}", "ok")
+    except Exception as e:
+        flash(f"receiver update failed: {e}", "err")
+    return redirect(url_for("gps_page"))
+
 @app.route("/settings")
 def settings():
     st, err = _status_or_none()
@@ -153,7 +191,7 @@ def audit():
 @app.route("/docs/<name>")
 def docs(name):
     files = {"changelog": "CHANGELOG.md", "guide": "docs/BUILD_GUIDE.md", "security": "docs/SECURITY.md",
-             "bom": "docs/BOM.md", "sop": "docs/SOP.md", "sop-time": "docs/SOP_TIME.md", "quickstart": "docs/QUICK_START.md"}
+             "bom": "docs/BOM.md", "sop": "docs/SOP.md", "sop-time": "docs/SOP_TIME.md", "quickstart": "docs/QUICK_START.md", "gps-first-boot": "docs/GPS_FIRST_BOOT.md"}
     if name not in files: abort(404)
     try:
         with open(os.path.join(REPO, files[name])) as f: text = f.read()

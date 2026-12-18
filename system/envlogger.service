@@ -3,7 +3,7 @@ Description=Environmental data logger daemon
 Documentation=file:///opt/envlogger/docs/BUILD_GUIDE.md
 # Time sources (gps profile only; absent units are ignored) must be up before we log.
 # USB automount is handled by udev independently.
-After=local-fs.target gpsd.service chrony.service systemd-udev-settle.service
+After=local-fs.target gpsd.service chrony.service envlogger-gpsconf.service systemd-udev-settle.service
 
 [Service]
 Type=simple

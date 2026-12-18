@@ -72,7 +72,7 @@ step_install_app(){
   [ -f /var/lib/envlogger/web_secret ] || { head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > /var/lib/envlogger/web_secret; chown envlogger:envlogger /var/lib/envlogger/web_secret; chmod 0640 /var/lib/envlogger/web_secret; }
   chown -R root:root "$HERE"; chmod -R a+rX,go-w "$HERE"
   find "$HERE" -name '__pycache__' -type d -exec rm -rf {} + 2>/dev/null || true
-  install -m 0644 "$HERE/system/envlogger.service" "$HERE/system/envlogger-web.service" /etc/systemd/system/
+  install -m 0644 "$HERE/system/envlogger.service" "$HERE/system/envlogger-web.service" "$HERE/system/envlogger-gpsconf.service" /etc/systemd/system/
   sed "s/@UID@/$(id -u envlogger)/; s/@GID@/$(id -g envlogger)/" "$HERE/system/envlogger-usb.service" > /etc/systemd/system/envlogger-usb.service
   chown envlogger:envlogger /var/lib/envlogger /var/log/envlogger; [ -f "$AUDIT" ] && chown envlogger:envlogger "$AUDIT" || true
   install -m 0644 "$HERE/system/99-envlogger-usb.rules" /etc/udev/rules.d/
@@ -146,7 +146,8 @@ step_web(){
 step_systemd_enable(){
   systemctl daemon-reload
   systemctl enable envlogger.service envlogger-web.service nginx.service nftables.service
-  [ "$PROFILE" = gps ] && systemctl enable gpsd.service chrony.service || true
+  if [ "$PROFILE" = gps ]; then systemctl enable gpsd.service chrony.service envlogger-gpsconf.service
+  else systemctl disable envlogger-gpsconf.service 2>/dev/null || true; fi
 }
 
 step_network_static(){

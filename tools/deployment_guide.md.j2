@@ -58,10 +58,10 @@ The Pi login account is always **`logger`**.
 Work with the Pi **unpowered**. Tick each line.
 
 1. ☐ Fit a passive heatsink to the Pi 3B+ SoC (Pi 4: also RAM and USB controller).
-{% if profile == "gps" %}2. ☐ Fit the Samtec stacking header to the GPS HAT (pins pointing up, long tails down).
-3. ☐ Fit four 11 mm standoffs to the Pi, seat the HAT on the 40-pin header, screw down.
-4. ☐ Push the extra-tall 2×20 stacking header (or terminal-block HAT) onto the pins now
-   protruding from the GPS HAT. All sensor wiring goes to this top header.{% else %}2. ☐ (No GPS HAT in this profile.)
+{% if profile == "gps" %}2. ☐ Plug the **pass-through** terminal-block breakout onto the Pi (female socket down, pins up).
+3. ☐ Fit the 20 mm standoffs from the HAT box to the Pi.
+4. ☐ Seat the GPS HAT on the breakout's top pins with the embossed-S header, logo up; screw down.
+   All sensor, button, LED and OLED wiring goes to the breakout's terminals underneath.{% else %}2. ☐ (No GPS HAT in this profile.)
 3. ☐ Fit standoffs to the Pi for mounting in the enclosure.
 4. ☐ Fit a terminal-block breakout HAT (or 40-pin ribbon to a screw-terminal board) on the Pi's
    header. All sensor wiring goes to it.{% endif %}
@@ -201,11 +201,12 @@ USB line. Record the stick serial in `docs/DEPLOYMENT_LOG.md`.
    Certificate* → Local Machine → *Trusted Root Certification Authorities*, so the warning goes away.
    Log in with the web user/password you set in Part 4.
 2. **Status**: state READY, USB mounted, time source shown{% if profile == "gps" %}. If it says `RTC`, wait for a fix{% else %} (`SYSCLOCK-UNSET` until step 3){% endif %}.
-3. **Time**:
-{% if profile == "gps" %}   - When source shows `GPS+PPS`, click **Write system time to RTC**.
-   - Optional: choose a constellation preset (`gnss_gps_galileo_glonass` is a good default in
-     the UK), `rate_1hz`, then **save_to_flash** so the receiver remembers it.
-   - Confirm chrony offset is in the microsecond range.{% else %}   - First make sure the **laptop's** clock is right (Windows Settings → Time → *Sync now*).
+3. **Time**{% if profile == "gps" %} **and GPS**:
+   - **GPS** page: receiver `/dev/ttyAMA0 @ 115200`, fix 3D, Corrections `DGPS/SBAS` (1–3 min after
+     fix, southern sky needed for EGNOS), PPS *Pulsing* (up to 12 min from cold). Constellations and
+     SBAS are applied at every boot from the config; change them here only if a deployment needs it.
+   - **Time** page: when source shows `GPS+PPS`, click **Write system time to RTC** once.
+     Confirm chrony offset is in the microsecond range.{% else %}:   - First make sure the **laptop's** clock is right (Windows Settings → Time → *Sync now*).
    - Click **Set Pi clock from this laptop's clock**. The message shows how far the Pi's clock
      moved; source becomes `SYSCLOCK-SET` and the green LED replaces the yellow one. This is audited.
    - Do this again whenever the unit has been powered off before a run. The run-sheet note at

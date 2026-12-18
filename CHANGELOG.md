@@ -8,6 +8,29 @@ Operational change log (deployments, firmware versions, settings used, sticks) b
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-18  — MK2
+### Added
+- **GPS profile is the default** (Uputronics GPS/RTC HAT fitted). Position logging on by default.
+- `envlogger-gpsconf.service`: at every boot applies the declared receiver configuration —
+  constellations (default GPS+Galileo+GLONASS+QZSS), **SBAS on** (EGNOS by default via
+  *search all*), navigation rate — saves it to the module's flash and audits the read-back.
+- **GPS page** in the web UI (modelled on the Sentinel GPS page): status strip (receiver, fix,
+  sats used/in view, PPS pulsing, HDOP, corrections state, position), live sky view, per-
+  constellation C/N₀ bars, constellation checkboxes with channel counts, SBAS enable + service
+  selector, receiver module/firmware/SBAS read-back, nav-rate control. All applies go through the
+  daemon, are validated (M8 rules), saved to flash and audited. Live JSON at `/api/gps`.
+- `nmea.log` per session: raw NMEA sentences from gpsd, each prefixed `<unix_ns>\t` (for voyage
+  replay). `gps.csv` gains `fix_quality` (GNSS / DGPS-SBAS / RTK…).
+- `envlogger/ubx.py`: CFG-GNSS / CFG-SBAS / MON-VER read-back and apply; `priv.ubxtool_args()` with a
+  strict token allow-list (only a CFG-SBAS raw payload may be sent).
+- PPS liveness from `/sys/class/pps/pps0/assert`; gpsd DEVICES captured (path, baud).
+- `[display]` config section and SPI0/GPIO5/GPIO6 reserved for the 3.12" SSD1322 OLED (driver 0.6.1).
+- Docs: `GPS_FIRST_BOOT.md` (timings, verify lines, faults), BOM/README/guides for the MK2 stack
+  (Pi → pass-through breakout → HAT), SOP/Quick Start MK1-vs-MK2 notes.
+### Notes
+- Tested here against a simulated gpsd; first hardware run of the gps profile is still to come.
+- NMEA 2000 remains out of scope.
+
 ## [0.5.19] - 2026-09-17
 ### Changed
 - Panel labels defined (FAULT · CLOCK NOT SET · READY · LOGGING; RUN / STOP; USB socket) and every

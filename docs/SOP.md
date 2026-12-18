@@ -3,6 +3,12 @@
 *Firmware 0.5.19 · Raspberry Pi 3B+ build without GPS · Issue 1, 2026-09-11.*
 *Applies to operators running the logger and to whoever retrieves and processes the data.*
 
+## 0. MK1 or MK2?
+**MK2** units have the GPS HAT (antenna lead, SMA on the box). Their clock sets itself from GPS;
+the yellow light means *no GPS lock yet* and clears on its own outdoors. §2 step 5 and §4 step 3 are
+then optional — but keep writing the time down until the GPS page has shown `GPS+PPS` for the unit
+at least once in that location. **MK1** units (no antenna) need the full time procedure below.
+
 ## 1. What the unit is
 A sealed box containing a small computer that records, continuously while logging:
 - **air temperature and humidity** (the white DHT22 sensor on a lead),

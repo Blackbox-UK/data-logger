@@ -54,14 +54,36 @@ UBX_PRESETS = {
     "coldstart":        ["-p", "COLDBOOT"],
 }
 
-def ubxtool(preset, timeout=20):
-    if preset not in UBX_PRESETS:
-        raise KeyError(f"unknown ubxtool preset {preset!r}")
+# Tokens ubxtool_args() will accept. Anything else is refused before a process is started.
+UBX_ALLOWED_FLAGS = {"-e", "-d", "-p", "-c"}
+UBX_ALLOWED_VALUES = {"GPS", "SBAS", "GALILEO", "BEIDOU", "QZSS", "GLONASS",
+                      "MON-VER", "CFG-GNSS", "CFG-SBAS", "CFG-RATE", "CFG-TP5", "CFG-NAV5", "NAV-SAT",
+                      "RATE,1000,1", "RATE,500,1", "RATE,200,1", "SAVE", "HOTBOOT"}
+import re as _re
+_UBX_RAW = _re.compile(r"^06,16(,[0-9a-f]{2}){8}$", _re.I)   # CFG-SBAS payload only (8 bytes)
+
+def _ubx_run(args, timeout=20):
     import os
     env = dict(os.environ, **UBX_ENV)
     try:
-        cp = subprocess.run(["/usr/bin/ubxtool", "-w", "2", *UBX_PRESETS[preset]],
+        cp = subprocess.run(["/usr/bin/ubxtool", "-w", "2", *args],
                             capture_output=True, text=True, timeout=timeout, env=env)
     except (OSError, subprocess.TimeoutExpired) as e:
         return 1, f"ubxtool: {e}"
-    return cp.returncode, (cp.stdout + cp.stderr).strip()[-4000:]
+    return cp.returncode, (cp.stdout + cp.stderr).strip()[-8000:]
+
+def ubxtool(preset, timeout=20):
+    if preset not in UBX_PRESETS:
+        raise KeyError(f"unknown ubxtool preset {preset!r}")
+    return _ubx_run(UBX_PRESETS[preset], timeout)
+
+def ubxtool_args(args, timeout=20):
+    """Run ubxtool with a flag/value list built by envlogger.ubx; every token is checked."""
+    args = [str(a) for a in args]
+    if len(args) % 2: raise ValueError("ubxtool args must be flag/value pairs")
+    for flag, val in zip(args[0::2], args[1::2]):
+        if flag not in UBX_ALLOWED_FLAGS: raise ValueError(f"flag {flag!r} not allowed")
+        if flag == "-c":
+            if not _UBX_RAW.match(val): raise ValueError("only a CFG-SBAS raw payload may be sent")
+        elif val not in UBX_ALLOWED_VALUES: raise ValueError(f"value {val!r} not allowed")
+    return _ubx_run(args, timeout)
