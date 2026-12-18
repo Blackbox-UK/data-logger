@@ -1,0 +1,69 @@
+# Environmental Data Logger - static configuration
+# Installed to /etc/envlogger/envlogger.toml. Values here are defaults;
+# runtime-adjustable settings (see config.py RUNTIME_KEYS) are overlaid from
+# /var/lib/envlogger/settings.json, which the web UI writes via the daemon.
+
+[logging]
+auto_start_on_boot = false     # start a session as soon as USB + sensors are ready
+position_logging = false       # log lat/lon/alt/speed/track (time is ALWAYS logged)
+rotation_minutes = 60          # start new imu_NNN.csv every N minutes
+session_prefix = "SESSION"
+fsync_interval_s = 1.0
+
+[imu]
+enabled = true
+address = 0x68
+rate_hz = 500                  # 100 | 200 | 250 | 500 | 1000
+accel_range_g = 16             # 2 | 4 | 8 | 16
+gyro_range_dps = 2000          # 250 | 500 | 1000 | 2000
+shock_threshold_g = 4.0        # |a| magnitude that opens a shock event
+shock_window_ms = 20           # |a| is averaged over this window before comparing: 2 = single sample
+                               # (sensor-board impacts), 20 = "felt" shocks, 100 = whole-body events
+scale_correction = 1.0         # multiplies all accel readings; set by "Calibrate IMU at rest" so still = 1.00 g
+shock_debounce_ms = 100
+summary_interval_s = 1.0       # per-axis RMS/peak summary row cadence
+poll_interval_ms = 20          # FIFO drain cadence
+
+[env]
+interval_s = 1.0               # env.csv row cadence (DHT22 itself updates at most every 2 s)
+ds18b20_resolution_bits = 12   # 9..12 (12 = 0.0625 C, 750 ms conversion)
+
+[dht22]
+enabled = true                 # DHT22/AM2302 on a GPIO via the kernel dht11 driver
+gpio = 27                      # must match dtoverlay=dht11,gpiopin=<n> in system/config-envlogger.txt
+
+[env3]
+enabled = false                # M5Stack ENV III (SHT30 + QMP6988) - NOT fitted in this build
+sht30_address = 0x44
+qmp6988_address = 0x70
+sht30_heater = false
+
+[gps]
+# BUILD PROFILE. false = "sysclock" profile: no GPS HAT, no RTC; the Pi system clock is used and
+# the operator notes the wall-clock time at the run button (see docs/SOP_TIME.md). The installer
+# then skips gpsd/chrony/PPS. true = "gps" profile with the Uputronics HAT (GPS+PPS+RTC).
+enabled = false
+raw_ubx_logging = false        # copy raw UBX/NMEA stream to session (post-processing)
+gpsd_host = "127.0.0.1"
+gpsd_port = 2947
+
+[gpio]
+button = 17
+# Four discrete LEDs, each: GPIO -> 330 R -> LED anode, cathode -> GND (active high).
+led_red = 22
+led_yellow = 23
+led_green = 24
+led_blue = 25
+led_active_high = true         # GPIO high = LED on (set false if wired GPIO -> cathode, anode -> 3V3)
+hold_time_s = 3.0
+
+[storage]
+mount_point = "/media/logger"
+min_free_mb = 200
+
+[health]
+interval_s = 10.0
+
+[control]
+socket = "/run/envlogger/control.sock"
+audit_log = "/var/log/envlogger/audit.jsonl"

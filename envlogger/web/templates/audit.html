@@ -1,0 +1,5 @@
+{% extends "base.html" %}{% block body %}
+<h2>Audit trail</h2><p class="{{ 'ok' if ok else 'err' }}">Chain check: {{ msg }}</p>
+<table><tr><th>Time</th><th>Actor</th><th>Action</th><th>Outcome</th><th>Detail</th><th>Hash</th></tr>
+{% for r in rows %}<tr><td>{{ r.ts }}</td><td>{{ r.actor }}</td><td>{{ r.action }}</td><td>{{ r.outcome }}</td><td><code>{{ r.detail }}</code></td><td><code>{{ r.hash[:12] }}</code></td></tr>{% endfor %}</table>
+{% endblock %}

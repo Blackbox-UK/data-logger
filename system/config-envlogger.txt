@@ -1,0 +1,29 @@
+# --- envlogger boot configuration --------------------------------------------
+# Installed to /boot/firmware/config.txt via the line:  include config-envlogger.txt
+# (install.sh copies this file next to config.txt and adds the include line once.)
+# Uses config.txt model filters so one file is correct on Pi 2B, 3B/3B+ and 4B.
+# GPS-HAT lines live in config-envlogger-gps.txt, included only for the gps profile.
+
+[all]
+# I2C bus 1 at 400 kHz: MPU6886 (0x68); gps profile adds GPS (0x42), RTC (0x52); ENV III would add 0x44/0x70
+dtparam=i2c_arm=on
+dtparam=i2c_arm_baudrate=400000
+
+# 1-Wire on GPIO4 for DS18B20 (4.7k pull-up to 3V3 required)
+dtoverlay=w1-gpio,gpiopin=4
+
+# DHT22 on GPIO27 via the kernel dht11 IIO driver (10k pull-up to 3V3 unless the module has one)
+dtoverlay=dht11,gpiopin=27
+
+# No HDMI audio needed in the field
+dtparam=audio=off
+
+# Pi 3 and Pi 4 have Bluetooth on the PL011 UART and onboard Wi-Fi: disable both so the
+# GPS gets the good UART and there are no radios. (Pi 2B has neither; filters skip this.)
+[pi3]
+dtoverlay=disable-bt
+dtoverlay=disable-wifi
+[pi4]
+dtoverlay=disable-bt
+dtoverlay=disable-wifi
+[all]

@@ -1,0 +1,10 @@
+# /etc/sudoers.d/envlogger - the ONLY privileged operations the daemon can perform.
+# Arguments are fixed; no wildcards. Keep in sync with envlogger/priv.py.
+Cmnd_Alias ENVLOG_USB     = /usr/bin/systemctl stop envlogger-usb.service
+Cmnd_Alias ENVLOG_POWER   = /usr/bin/systemctl poweroff
+Cmnd_Alias ENVLOG_RTC     = /usr/sbin/hwclock -r --utc, /usr/sbin/hwclock -w --utc
+Cmnd_Alias ENVLOG_CHRONY  = /usr/bin/chronyc makestep, /usr/bin/chronyc burst 4/4
+# sysclock profile: set the clock from the operator's laptop. The argument is a single
+# validated integer built by priv.set_clock(); nothing user-typed reaches this command line.
+Cmnd_Alias ENVLOG_CLOCK   = /usr/bin/date -u -s @[0-9]*, /usr/sbin/fake-hwclock save
+envlogger ALL=(root) NOPASSWD: ENVLOG_USB, ENVLOG_POWER, ENVLOG_RTC, ENVLOG_CHRONY, ENVLOG_CLOCK

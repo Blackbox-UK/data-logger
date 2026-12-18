@@ -1,0 +1,22 @@
+{% extends "base.html" %}{% block body %}
+{% if st %}
+<section class="grid">
+<div class="card state-{{ st.state }}"><h2>{{ st.state }}</h2>{% if st.error %}<p class="err">{{ st.error }}</p>{% endif %}
+{% if st.session %}<p>Session <code>{{ st.session }}</code></p>
+<p>Rows: {% for k,v in st.row_counts.items() %}{{ k }}={{ v }} {% endfor %}</p>{% endif %}</div>
+<div class="card"><h3>Storage</h3><p>USB {{ "mounted" if st.usb_mounted else "NOT mounted" }} &middot; {{ st.free_mb }} MB free</p></div>
+<div class="card"><h3>Time</h3><p><b>{{ st.time.source }}</b>{% if st.time.tracking %} &middot; offset {{ '%.3e'|format(st.time.tracking.offset_s) }} s &middot; ref {{ st.time.tracking.ref_id }}{% endif %}</p>
+<p>PPS {{ "present" if st.time.pps_device else "absent" }} &middot; RTC {{ "present" if st.time.rtc_device else "absent" }} &middot; {{ st.time.system_time }}</p></div>
+{% if st.gps_enabled %}<div class="card"><h3>GPS</h3><p>fix <b>{{ st.gps.fix }}</b> &middot; sats {{ st.gps.sats_used }}/{{ st.gps.sats_seen }} &middot; hdop {{ st.gps.hdop }}{% if st.gps.stale %} &middot; <span class="err">stale</span>{% endif %}</p>
+<p>Position logging: <b>{{ "ON" if st.settings["logging.position_logging"] else "OFF" }}</b>{% if st.gps.lat %} &middot; {{ st.gps.lat }}, {{ st.gps.lon }}{% endif %}</p></div>{% endif %}
+<div class="card"><h3>System</h3><p>CPU {{ st.cpu_temp_c }} &deg;C &middot; throttled {{ st.throttled }} &middot; up {{ (st.uptime_s // 60)|int }} min</p>
+{% if st.button_error %}<p class="err">Button disabled: {{ st.button_error }}</p>{% endif %}
+{% if st.led_error %}<p class="err">Status LEDs disabled: {{ st.led_error }}</p>{% endif %}
+{% if st.sensor_errors %}<p class="err">Sensor warnings: {{ st.sensor_errors|join('; ') }}</p>{% endif %}</div>
+</section>
+<section class="actions">
+{% for a, label, cls in [("start","Start logging","go"),("stop","Stop logging (flush + unmount)","warn"),("sensor_check","Probe sensors",""),("imu_calibrate","Calibrate IMU at rest (unit still, level)",""),("usb_eject","Eject USB",""),("shutdown","Shut down","danger")] %}
+<form method="post" action="/action/{{ a }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="{{ cls }}">{{ label }}</button></form>
+{% endfor %}</section>
+<script src="{{ url_for('static', filename='refresh.js') }}"></script>
+{% endif %}{% endblock %}

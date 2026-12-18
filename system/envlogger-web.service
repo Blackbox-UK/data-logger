@@ -1,0 +1,24 @@
+[Unit]
+Description=envlogger web interface (gunicorn)
+After=envlogger.service network.target
+Requires=envlogger.service
+
+[Service]
+Type=simple
+User=envlogger-web
+Group=envlogger
+WorkingDirectory=/opt/envlogger
+Environment=PYTHONPATH=/opt/envlogger ENVLOGGER_HOME=/opt/envlogger
+ExecStart=/usr/bin/gunicorn --workers 2 --umask 007 --bind unix:/run/envlogger/web.sock envlogger.web.app:app
+Restart=on-failure
+RestartSec=3
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+ReadOnlyPaths=/media/logger
+ReadWritePaths=/run/envlogger
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

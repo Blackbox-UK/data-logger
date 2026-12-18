@@ -1,0 +1,22 @@
+# /etc/NetworkManager/system-connections/envlogger-eth0.nmconnection  (mode 0600, owner root)
+# Plain static address, no DHCP client, no default route. A laptop plugged in directly gets
+# an address from the separate dnsmasq DHCP server (system/dnsmasq-envlogger.conf).
+[connection]
+id=envlogger-eth0
+uuid=5b1c9e2a-7f3d-4c8e-9a61-0e2f4d6b8c10
+type=ethernet
+interface-name=@IFACE@   # replaced by install.sh with the detected wired interface
+autoconnect=true
+autoconnect-priority=999
+
+[ethernet]
+
+[ipv4]
+method=manual
+address1=192.168.7.1/24
+never-default=true
+ignore-auto-dns=true
+ignore-auto-routes=true
+
+[ipv6]
+method=disabled

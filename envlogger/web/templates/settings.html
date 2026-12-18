@@ -1,0 +1,9 @@
+{% extends "base.html" %}{% block body %}
+<h2>Deployment settings</h2>
+<p class="muted">Changes are refused while logging, and every change is written to the audit trail with your username. Other parameters live in <code>/etc/envlogger/envlogger.toml</code>.</p>
+{% if st %}<table><tr><th>Setting</th><th>Current</th><th>New value</th><th></th></tr>
+{% for k in keys %}{% set v = st.settings[k] %}<tr><td><code>{{ k }}</code></td><td>{{ v }}</td>
+<form method="post" action="/settings"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="key" value="{{ k }}">
+{% if v is sameas true or v is sameas false %}<td><input type="hidden" name="type" value="bool"><label><input type="checkbox" name="value" {{ 'checked' if v }}> enabled</label></td>
+{% else %}<td><input name="value" value="{{ v }}" size="8"></td>{% endif %}<td><button>Apply</button></td></form></tr>{% endfor %}</table>{% endif %}
+{% endblock %}

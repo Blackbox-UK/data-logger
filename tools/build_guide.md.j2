@@ -1,0 +1,170 @@
+# Environmental Data Logger — Build Guide
+
+**Firmware version {{ version }}** · generated {{ generated }} from repository state.
+This document is regenerated on every release by `tools/release.sh`; do not edit by hand.
+Ordering of install steps and service start-up was verified by `tools/check_order.py`
+({{ check_summary }}).
+
+**Build profile: `{{ profile }}`** — {% if profile == "gps" %}Uputronics GPS/RTC HAT fitted; timestamps disciplined by GPS+PPS.{% else %}no GPS HAT and no RTC. Timestamps come from the Pi system clock, which is accurate *relative* to the session start but not absolute; the operator notes the wall-clock time at the RUN button and `tools/retime.py` applies it afterwards. **Read `docs/SOP_TIME.md`.**{% endif %}
+
+## 0. Hardware summary (this build)
+| Part | Fitted | Interface | GPIO (pin) |
+|---|---|---|---|
+| Raspberry Pi 3B+ (also runs on 4B / 2B) | yes | Ethernet only, radios disabled | — |
+| DS18B20 waterproof probe | yes | 1-Wire | 4 (7) |
+| DHT22 / AM2302 | {{ "yes" if cfg.dht22.enabled else "no" }} | kernel dht11 driver | {{ cfg.dht22.gpio }} ({{ pin(cfg.dht22.gpio) }}) |
+| M5Stack 6-axis IMU (MPU6886) | {{ "yes" if cfg.imu.enabled else "no" }} | I2C 0x68 | 2/3 (3/5) |
+| Push button | yes | to GND | {{ cfg.gpio.button }} ({{ pin(cfg.gpio.button) }}) |
+| LEDs red / yellow / green / blue | yes | active high | {{ cfg.gpio.led_red }}/{{ cfg.gpio.led_yellow }}/{{ cfg.gpio.led_green }}/{{ cfg.gpio.led_blue }} |
+| Uputronics GPS/RTC HAT | {{ "yes" if profile == "gps" else "**future** — pins reserved" }} | UART, PPS, I2C | 14/15, 18 |
+| M5Stack ENV III (SHT30 + QMP6988) | {{ "yes" if cfg.env3.enabled else "no (optional)" }} | I2C 0x44/0x70 | 2/3 |
+
+## 1. What it does
+Raspberry Pi logger (4B, 3B/3B+, or 2B — see *Supported boards* in the deployment guide) recording temperature (DS18B20 probe + DHT22), humidity (DHT22){% if cfg.env3.enabled %}, air
+pressure (QMP6988){% endif %}, shock and vibration (MPU6886 at {{ cfg.imu.rate_hz }} Hz, ±{{ cfg.imu.accel_range_g }} g)
+with GPS/PPS-disciplined timestamps, to a removable USB stick. One button, four status
+LEDs (red, yellow, green, blue), a web interface on a fixed IP for setup and download. No radios.
+
+## 2. Hardware
+
+### 2.1 Pin allocation{% if profile == "gps" %} (all via the GPS HAT's stacking header){% else %} (directly on the Pi's 40-pin header; GPS rows are unused but kept reserved){% endif %}
+| Function | GPIO | Header pin | Connects to |
+|---|---|---|---|
+| 3V3 | — | 1 | DS18B20 VDD + 1-Wire pull-up; DHT22 VCC + pull-up |
+| 5V | — | 2, 4 | Grove red wire (IMU{% if cfg.env3.enabled %}, ENV III{% endif %}){% if profile == "gps" %}, GPS HAT super-caps{% endif %} |
+| GND | — | 6, 9, 14, 20, 25, 30, 34, 39 | All sensors, button |
+| I2C1 SDA / SCL | 2 / 3 | 3 / 5 | {% if profile == "gps" %}GPS 0x42, RTC 0x52, {% endif %}{% if cfg.env3.enabled %}SHT30 0x44, QMP6988 0x70, {% endif %}MPU6886 0x68 (Grove white = SDA, yellow = SCL) |
+| 1-Wire | 4 | 7 | DS18B20 data (yellow) + 4.7 kΩ to 3V3 |
+| DHT22 data | {{ cfg.dht22.gpio }} | {{ pin(cfg.dht22.gpio) }} | DHT22 DATA + 10 kΩ to 3V3 (omit if the module has one) |
+| UART TXD / RXD | 14 / 15 | 8 / 10 | {% if profile == "gps" %}GPS HAT (do not connect anything else){% else %}reserved for a future GPS HAT — leave free{% endif %} |
+| PPS | 18 | 12 | {% if profile == "gps" %}GPS HAT time pulse (do not connect anything else){% else %}reserved — leave free{% endif %} |
+| Button | {{ cfg.gpio.button }} | {{ pin(cfg.gpio.button) }} | Momentary switch to GND (internal pull-up) |
+| LED red | {{ cfg.gpio.led_red }} | {{ pin(cfg.gpio.led_red) }} | 330 Ω → red LED anode; cathode → GND |
+| LED yellow | {{ cfg.gpio.led_yellow }} | {{ pin(cfg.gpio.led_yellow) }} | 330 Ω → yellow LED anode; cathode → GND |
+| LED green | {{ cfg.gpio.led_green }} | {{ pin(cfg.gpio.led_green) }} | 330 Ω → green LED anode; cathode → GND |
+| LED blue | {{ cfg.gpio.led_blue }} | {{ pin(cfg.gpio.led_blue) }} | 330 Ω → blue LED anode; cathode → GND |
+| Reserved | 0, 1 | 27, 28 | HAT ID EEPROM — leave unconnected |
+
+Four discrete LEDs, active high (`led_active_high = {{ cfg.gpio.led_active_high }}`): GPIO high lights the LED. Order them
+on the panel **red · yellow · green · blue** and label them **FAULT · CLOCK NOT SET · READY · LOGGING**; label the
+button **RUN / STOP — hold 3 s to shut down** and the USB socket **ENVLOG exFAT — remove only when READY+LOGGING flash**.
+
+### 2.2 Construction sequence
+{% if profile == "gps" %}1. Fit the supplied Samtec stacking header to the GPS HAT if not pre-fitted; fit the extra-tall
+   stacking header (BOM #8) on top so the pins protrude above the HAT.
+2. Fit 11 mm standoffs, mount the HAT on the Pi, screw down. Fit heatsinks first.{% else %}1. Fit heatsinks. No HAT: sensors connect straight to the 40-pin header, ideally via a small
+   terminal-block breakout HAT or a 40-pin ribbon to a screw-terminal board (BOM #8).
+2. Fit standoffs to mount the Pi in the enclosure.{% endif %}
+3. Solder a small breakout (or use a terminal-block HAT) carrying: the 4.7 kΩ pull-up between
+   GPIO4 and 3V3; three 330 Ω resistors, one per LED; screw terminals for the button and
+   DS18B20. Keep the 1-Wire lead under 3 m or use shielded cable.
+4. Wire the IMU's Grove lead to 5V / GND / SDA / SCL{% if cfg.env3.enabled %} (and the ENV III's, via the hub){% endif %}.
+   The IMU cable should be as short as practical (I2C at 400 kHz; keep under 1 m).
+   DHT22: VCC → 3V3, GND → GND, DATA → GPIO{{ cfg.dht22.gpio }} with 10 kΩ to 3V3; lead ≤ 1 m.
+5. Mount the enclosure: Pi on standoffs, glands for DS18B20/DHT22/IMU/power{% if profile == "gps" %}/antenna{% endif %},
+   panel-mount RJ45 and USB coupler, LEDs and button on the lid.
+6. The IMU unit must be bolted or hard-taped to the test article, not to the enclosure. The DHT22
+   must sit outside the warm air around the Pi (external, shaded, on a lead) — inside the box it
+   would read the Pi's heat, several degrees high and correspondingly low in %RH.
+{% if profile == "gps" %}7. Antenna: active patch with sky view; SMA to the HAT.{% else %}7. (No antenna in this profile.){% endif %}
+8. Power: USB-C from the official PSU or a 5.1 V/3 A buck; add the optional UPS if clean
+   shutdown on power loss is required.
+
+### 2.3 Bill of materials
+{{ bom }}
+
+## 3. Software install
+Steps are listed in dependency order. Steps marked **(automated)** are performed by
+`scripts/install.sh` in exactly this order; **(manual)** steps are yours.
+
+{% for s in steps %}
+### 3.{{ loop.index }} {{ s.title }} {% if s.manual %}**(manual)**{% else %}**(automated: `step_{{ s.id }}`)**{% endif %}
+*Phase: {{ s.phase }}{% if s.requires %} · requires: {{ s.requires|join(', ') }}{% endif %}*
+
+{{ s.body }}
+{% endfor %}
+
+## 4. Service start-up order
+Derived from the `After=`/`Requires=` declarations in `system/*.service` and checked for
+cycles. {% if profile == "gps" %}Kernel overlays (I2C, 1-Wire, PPS, RTC) load before user space; the kernel sets the
+system clock from the RV-3028 RTC at boot, so timestamps are always at least RTC-quality.{% else %}Kernel overlays (I2C, 1-Wire) load before user space; `fake-hwclock` restores the last saved
+time early in boot, so timestamps are monotonic and "recent" but not absolute (see SOP). gpsd
+and chrony are not installed in this profile; the `After=` references to them are inert.{% endif %}
+
+```mermaid
+flowchart LR
+  K[Kernel: i2c-dev, w1-gpio, pps-gpio, rtc-rv3028<br>clock set from RTC] --> U[udev: USB label ENVLOG → envlogger-usb.service]
+  K --> G[gpsd.service<br>/dev/ttyAMA0 + /dev/pps0]
+  G --> C[chrony.service<br>SHM(GPS) + PPS refclocks]
+  C --> D[envlogger.service<br>daemon, control socket]
+  U -.-> D
+  D --> W[envlogger-web.service<br>gunicorn unix socket]
+  W --> N[nginx.service<br>TLS + auth on 192.168.7.1:443]
+  NM[NetworkManager<br>eth0 192.168.7.1 + DHCP] --> N
+  F[nftables.service] --> N
+```
+
+Unit ordering as declared:
+{% for u, d in units.items() %}
+- `{{ u }}` — After: {{ d.after|join(', ') or '—' }}; Requires: {{ d.requires|join(', ') or '—' }}; Wants: {{ d.wants|join(', ') or '—' }}
+{% endfor %}
+
+Runtime sequence inside the daemon on power-up: LED white blink (boot) → probe sensors →
+READY (green LED if time is good, yellow if not) → if
+`auto_start_on_boot` wait up to 60 s for the USB stick then start logging.
+
+## 5. Operation
+
+### 5.1 LED codes
+| LEDs (R·Y·G·B) | Meaning |
+|---|---|
+| All four flashing | Booting / daemon starting |
+| Green steady | Ready: USB mounted, sensors OK, time good ({% if profile == "gps" %}GPS or GPS+PPS{% else %}clock set from the laptop since power-up{% endif %}) |
+| Yellow steady | Ready, but time {% if profile == "gps" %}from RTC only (no GPS lock yet){% else %}NOT set since power-up (restored from last save) — still fine to log; note the time on the run sheet{% endif %} |
+| Blue heartbeat (1/s) | Logging (time good) |
+| Blue then yellow heartbeat | Logging with {% if profile == "gps" %}RTC-only{% else %}unset{% endif %} time |
+| Red + blue flashing together | Stopping: flushing files, writing manifest, unmounting — do not pull the stick |
+| Green + blue flashing together | USB unmounted — safe to remove |
+| All four steady | Shutting down — wait 20 s, then remove power |
+| Red ×1 + pause | No USB drive (or wrong label/format) |
+| Red ×2 + pause | USB drive full |
+| Red ×3 + pause | Sensor failure (IMU or I2C bus) |
+| Red ×4 + pause | Write failure |
+| Red slow blink | Internal error — check `journalctl -u envlogger` |
+
+### 5.2 Button
+Short press: start logging / stop logging (stop flushes, writes the manifest and unmounts).
+Hold ≥ {{ cfg.gpio.hold_time_s }} s: clean shutdown (stops logging first). All four LEDs go steady; wait 20 s before removing power.
+
+### 5.3 Web interface
+Connect a laptop to the Ethernet port (DHCP or 192.168.7.2/24), browse to
+**https://192.168.7.1/**, accept/import the certificate, log in. Pages: Status (start/stop,
+eject, shutdown, live time/USB state), Time ({% if profile == "gps" %}chrony tracking and sources, RTC
+read/write, step clock, u-blox constellation/rate presets, save to flash, cold start{% else %}set the Pi clock from the laptop; GPS controls appear when the HAT is enabled{% endif %}),
+Settings (runtime keys below), Sessions (browse and download), Audit, and these documents.
+
+Runtime-adjustable settings (all changes audited, refused while logging):
+{% for k in runtime_keys %}
+- `{{ k }}` (currently `{{ runtime_values[k] }}`)
+{% endfor %}
+
+### 5.4 Data format
+Each session is a directory `{{ cfg.logging.session_prefix }}_YYYYMMDD_HHMMSSZ/` on the stick:
+{{ storage_doc }}
+
+Rows carry `unix_ns` (system clock, GPS-disciplined), `mono_ns` (monotonic, immune to clock
+steps) and `time_source` ({% if profile == "gps" %}`GPS+PPS`, `GPS`, `RTC`, `UNSYNC`{% else %}`SYSCLOCK-SET` = operator set the clock this boot, `SYSCLOCK-UNSET` = restored at boot, absolute time wrong — apply the run-sheet time with `tools/retime.py`{% endif %}). To align streams after a clock
+step, use `mono_ns`. IMU sample times are back-dated from the FIFO read time at the configured
+ODR; treat them as accurate to one poll interval ({{ cfg.imu.poll_interval_ms }} ms) in absolute terms and to the
+ODR period relative to each other.
+
+## 6. Change control
+- Code and configuration changes: `CHANGELOG.md` (Keep-a-Changelog), released with
+  `tools/release.sh <version>`, which runs `check_order.py`, regenerates this guide and refuses
+  to proceed without a changelog entry.
+- Field events: `docs/DEPLOYMENT_LOG.md`.
+- Runtime actions: hash-chained audit log on the device (`/var/log/envlogger/audit.jsonl`,
+  visible in the web UI, verifiable with `python3 -m envlogger.audit <file> verify`).
+
+## 7. Changelog (this release)
+{{ changelog_entry }}

@@ -1,0 +1,4 @@
+{% extends "base.html" %}{% block body %}
+<h2>{{ name }}</h2><table><tr><th>File</th><th>Bytes</th></tr>
+{% for f, s in files %}<tr><td><a href="/sessions/{{ name }}/{{ f }}">{{ f }}</a></td><td>{{ s }}</td></tr>{% endfor %}</table>
+{% endblock %}

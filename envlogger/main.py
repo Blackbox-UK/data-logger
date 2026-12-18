@@ -1,0 +1,534 @@
+"""envlogger daemon: state machine, sensor threads, button/LED, control API.
+
+States: INIT -> READY | ERROR -> LOGGING -> STOPPING -> READY ; any -> SHUTDOWN
+"""
+import logging, math, os, queue, signal, socket, subprocess, sys, threading, time
+
+from . import __version__, config as cfgmod, priv, storage, timesync
+from .audit import Audit
+from .button import ControlButton
+from .control import ControlServer
+from .led import StatusLED
+from .sensors.gps import GPSClient
+
+log = logging.getLogger("envlogger")
+
+def utc_iso(ns=None):
+    ns = time.time_ns() if ns is None else ns
+    return time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(ns // 1_000_000_000)) + f".{ns % 1_000_000_000:09d}Z"
+
+def cpu_temp_c():
+    try:
+        with open("/sys/class/thermal/thermal_zone0/temp") as f: return int(f.read()) / 1000.0
+    except (OSError, ValueError): return ""
+
+def throttled_hex():
+    """Firmware throttle flags as hex (0x0 = fine; bit0 under-voltage now, bit16 since boot, etc.).
+    Falls back to the rpi_volt hwmon under-voltage alarm ("uv_alarm=0/1") if the firmware file is
+    not readable by the service user."""
+    import glob
+    # NB: never use a recursive glob under /sys - its symlink loops make that hang forever.
+    for p in ("/sys/devices/platform/soc/soc:firmware/get_throttled",
+              "/sys/devices/platform/firmware/get_throttled",
+              "/sys/devices/platform/soc/firmware/get_throttled"):
+        try:
+            with open(p) as f: v = f.read().strip()
+            return v if v.startswith("0x") else "0x" + v
+        except OSError: pass
+    for n in glob.glob("/sys/class/hwmon/hwmon*/name"):
+        try:
+            with open(n) as f:
+                if f.read().strip() != "rpi_volt": continue
+            with open(n.replace("name", "in0_lcrit_alarm")) as f: return "uv_alarm=" + f.read().strip()
+        except OSError: pass
+    try:
+        out = subprocess.run(["vcgencmd", "get_throttled"], capture_output=True, text=True, timeout=2).stdout
+        return out.strip().split("=")[-1] if "=" in out else ""
+    except (OSError, subprocess.TimeoutExpired): return ""
+
+class Daemon:
+    def __init__(self):
+        self.cfg = cfgmod.load()
+        self.state = "INIT"
+        self.error = None
+        self.session = None
+        self.lock = threading.RLock()
+        self.stop_event = threading.Event()
+        self.audit = Audit(self.cfg["control"]["audit_log"])
+        self.timemon = timesync.TimeMonitor()
+        g = self.cfg["gpio"]
+        self.led = StatusLED(g["led_red"], g["led_yellow"], g["led_green"], g["led_blue"], g["led_active_high"]); self.led.start()
+        self.button = ControlButton(g["button"], self.toggle_logging, self.request_shutdown, g["hold_time_s"])
+        self.gps = GPSClient(self.cfg["gps"]["gpsd_host"], self.cfg["gps"]["gpsd_port"])
+        if self.cfg["gps"]["enabled"]: self.gps.start()
+        self.bus = None
+        self.sensors = {}
+        self.sensor_errors = {}
+        self.threads = []
+        self.control = ControlServer(self.cfg["control"]["socket"], self.dispatch)
+        self.audit.record("daemon", "start", {"version": __version__, "host": socket.gethostname()})
+
+    # ---------------- sensors ----------------
+    def open_sensors(self):
+        """(Re)initialise I2C/1-Wire sensors. Returns list of failures."""
+        from smbus2 import SMBus
+        from .sensors.ds18b20 import DS18B20
+        from .sensors.dht22 import DHT22
+        from .sensors.env3 import SHT30, QMP6988
+        from .sensors.mpu6886 import MPU6886
+        fails = []
+        if self.bus is None:
+            try: self.bus = SMBus(1)
+            except OSError as e: return [f"i2c bus: {e}"]
+        c = self.cfg
+        try:
+            self.sensors["ds18b20"] = DS18B20(c["env"]["ds18b20_resolution_bits"])
+            if not self.sensors["ds18b20"].devices: fails.append("ds18b20: no probes found on 1-Wire bus")
+        except Exception as e: fails.append(f"ds18b20: {e}")
+        if c["dht22"]["enabled"]:
+            try: self.sensors["dht22"] = DHT22()
+            except Exception as e: fails.append(f"dht22: {e}")
+        if c["env3"]["enabled"]:
+            try:
+                self.sensors["sht30"] = SHT30(self.bus, c["env3"]["sht30_address"])
+                self.sensors["sht30"].heater(c["env3"]["sht30_heater"])
+            except Exception as e: fails.append(f"sht30: {e}")
+            try: self.sensors["qmp6988"] = QMP6988(self.bus, c["env3"]["qmp6988_address"])
+            except Exception as e: fails.append(f"qmp6988: {e}")
+        if c["imu"]["enabled"]:
+            try:
+                self.sensors["imu"] = MPU6886(self.bus, c["imu"]["address"], c["imu"]["rate_hz"],
+                                              c["imu"]["accel_range_g"], c["imu"]["gyro_range_dps"],
+                                              c["imu"].get("scale_correction", 1.0))
+            except Exception as e: fails.append(f"imu: {e}")
+        return fails
+
+    # ---------------- state helpers ----------------
+    def set_state(self, state, error=None):
+        with self.lock:
+            self.state, self.error = state, error
+        self.update_led()
+        log.info("state=%s %s", state, error or "")
+
+    def time_ok(self):
+        src = self.timemon.status()["source"]
+        return src.startswith("GPS") or src == "SYSCLOCK-SET"
+
+    def update_led(self):
+        s = self.state
+        if s == "READY": self.led.set("ready" if self.time_ok() else "ready_nofix")
+        elif s == "LOGGING": self.led.set("logging" if self.time_ok() else "logging_nofix")
+        elif s == "STOPPING": self.led.set("stopping")
+        elif s == "SAFE_REMOVE": self.led.set("safe_remove")
+        elif s == "SHUTDOWN": self.led.set("shutdown")
+        elif s == "ERROR": self.led.set(self.error_code or "err_internal")
+        else: self.led.set("boot")
+
+    @property
+    def error_code(self):
+        e = (self.error or "").lower()
+        if "no usb" in e: return "err_no_usb"
+        if "full" in e or "free space" in e: return "err_usb_full"
+        if "sensor" in e: return "err_sensor"
+        if "write" in e: return "err_write"
+        return "err_internal"
+
+    def readiness(self):
+        """Return None if ready to log, else a reason string."""
+        mp = self.cfg["storage"]["mount_point"]
+        if not storage.usb_mounted(mp): return "no USB drive mounted"
+        if storage.free_mb(mp) < self.cfg["storage"]["min_free_mb"]: return "USB drive full (below min free space)"
+        return None
+
+    # ---------------- logging control ----------------
+    def toggle_logging(self):
+        with self.lock:
+            if self.state == "LOGGING": self.stop_logging("button")
+            elif self.state in ("READY", "ERROR", "SAFE_REMOVE"): self.start_logging("button")
+
+    def start_logging(self, actor):
+        with self.lock:
+            if self.state == "LOGGING": return "already logging"
+            self.cfg = cfgmod.load()
+            reason = self.readiness()
+            if reason:
+                self.set_state("ERROR", reason); self.audit.record(actor, "start_logging", {"reason": reason}, "refused")
+                return reason
+            fails = self.open_sensors()
+            self.sensor_errors = fails
+            if any(f.startswith("imu") or f.startswith("i2c") for f in fails):
+                self.set_state("ERROR", "sensor failure: " + "; ".join(fails))
+                self.audit.record(actor, "start_logging", {"fails": fails}, "refused"); return self.error
+            ids = self.sensors["ds18b20"].devices if "ds18b20" in self.sensors else []
+            env_cols = self.env_columns()
+            meta = {"version": __version__, "hostname": socket.gethostname(), "sensor_warnings": fails,
+                    "ds18b20_ids": ids, "env_columns": env_cols, "time_at_start": self.timemon.status(), "started_by": actor,
+                    "time_profile": "gps" if self.cfg["gps"]["enabled"] else "sysclock",
+                    "operator_note": "If time_profile is sysclock: apply the wall-clock time noted by the operator at the run button with tools/retime.py",
+                    "position_logging": self.cfg["logging"]["position_logging"]}
+            try:
+                self.session = storage.Session(self.cfg["storage"]["mount_point"], self.cfg, meta, env_cols,
+                                               self.cfg["logging"]["session_prefix"])
+            except OSError as e:
+                self.set_state("ERROR", f"write failure creating session: {e}")
+                self.audit.record(actor, "start_logging", {"error": str(e)}, "failed"); return self.error
+            self.stop_event.clear()
+            self.write_queue = queue.Queue()
+            loops = [("writer", self.writer_loop), ("env", self.env_loop), ("gps", self.gps_loop),
+                     ("health", self.health_loop), ("flush", self.flush_loop)]
+            if "imu" in self.sensors: loops.insert(1, ("imu", self.imu_loop))
+            self.threads = [threading.Thread(target=t, name=n, daemon=True) for n, t in loops]
+            if self.cfg["gps"]["raw_ubx_logging"]:
+                self.threads.append(threading.Thread(target=self.raw_loop, name="raw", daemon=True))
+            for t in self.threads: t.start()
+            self.set_state("LOGGING")
+            self.audit.record(actor, "start_logging", {"session": os.path.basename(self.session.dir),
+                                                       "position_logging": self.cfg["logging"]["position_logging"],
+                                                       "sensor_warnings": fails})
+            return os.path.basename(self.session.dir)
+
+    def stop_logging(self, actor, unmount=True):
+        with self.lock:
+            if self.state != "LOGGING": return "not logging"
+            self.set_state("STOPPING")
+            self.stop_event.set()
+        for t in self.threads:
+            if t.name != "writer": t.join(timeout=5)
+        self.write_queue.put(None)                      # sentinel: writer drains everything then exits
+        for t in self.threads:
+            if t.name == "writer": t.join(timeout=30)
+        name = os.path.basename(self.session.dir)
+        try:
+            self.session.close({"time_at_stop": self.timemon.status(), "stopped_by": actor,
+                                "row_counts": self.session.row_counts()})
+        except OSError as e:
+            self.set_state("ERROR", f"write failure closing session: {e}")
+            self.audit.record(actor, "stop_logging", {"session": name, "error": str(e)}, "failed"); return self.error
+        finally:
+            self.session = None
+        self.audit.record(actor, "stop_logging", {"session": name})
+        if unmount:
+            rc, out = priv.run("usb_unmount")
+            self.audit.record(actor, "usb_unmount", {"rc": rc, "out": out[-200:]}, "ok" if rc == 0 else "failed")
+            self.set_state("SAFE_REMOVE" if rc == 0 else "READY")
+        else:
+            self.set_state("READY")
+        return name
+
+    def request_shutdown(self, actor="button"):
+        self.audit.record(actor, "shutdown_requested")
+        if self.state == "LOGGING": self.stop_logging(actor)
+        self.set_state("SHUTDOWN")
+        priv.run("poweroff")
+
+    # ---------------- sensor loops ----------------
+    def _ts(self):
+        return time.time_ns(), time.monotonic_ns()
+
+    def writer_loop(self):
+        """The only thread that touches the IMU files. The IMU thread never waits on the disk, so a
+        stalling USB stick (periodic internal housekeeping is normal) cannot cause FIFO overflow."""
+        q = self.write_queue
+        while True:
+            try:
+                item = q.get(timeout=0.5)
+            except queue.Empty:
+                if self.stop_event.is_set(): return
+                continue
+            if item is None: return
+            name, rows = item
+            try:
+                self.session.write_many(name, rows)
+            except OSError as e:
+                self.set_state("ERROR", f"write failure: {e}"); self.stop_event.set(); return
+
+    def imu_loop(self):
+        imu, c = self.sensors["imu"], self.cfg["imu"]
+        period_ns = int(1e9 / c["rate_hz"])
+        # never let the poll interval exceed a third of the FIFO's capacity in time
+        poll = min(c["poll_interval_ms"] / 1000.0, imu.seconds_of_fifo() / 3.0)
+        mean_g, sd_g, nchk = imu.rest_check()
+        self.session.event(f"imu rest check: |a| mean {mean_g:.3f} g sd {sd_g:.3f} g over {nchk} samples "
+                           f"({'OK' if 0.9 < mean_g < 1.1 and sd_g < 0.1 else 'SUSPECT - unit moving, or frame/scale error'})")
+        self.session.meta["imu_rest_check"] = {"mean_g": mean_g, "sd_g": sd_g, "n": nchk}
+        thr, debounce_ns = c["shock_threshold_g"], c["shock_debounce_ms"] * 1_000_000
+        imu.reset_fifo()
+        sums = [0.0] * 6; peaks = [0.0] * 3; amag_peak = 0.0; n = 0; overflow_flag = 0
+        from collections import deque
+        w20 = max(1, round(c["rate_hz"] * 0.020)); w100 = max(1, round(c["rate_hz"] * 0.100))
+        wshock = max(1, round(c["rate_hz"] * c.get("shock_window_ms", 20) / 1000.0))
+        buf20, buf100, bufs = deque(maxlen=w20), deque(maxlen=w100), deque(maxlen=wshock)
+        s20 = s100 = ss = 0.0; peak20 = peak100 = 0.0
+        last_summary = time.monotonic()
+        shock = None   # dict while an event is open
+        overflows = 0; last_ov_report = time.monotonic()
+        while not self.stop_event.is_set():
+            time.sleep(poll)
+            try:
+                samples, overflow = imu.read_fifo()
+            except OSError as e:
+                self.session.event(f"imu read error: {e}"); continue
+            if overflow:
+                overflow_flag = 1; overflows += 1
+                if overflows == 1: self.session.event("imu FIFO overflow - samples lost (further overflows are counted per minute)")
+            if not samples: continue
+            now_ns, mono_ns = self._ts()
+            k = len(samples)
+            rows = []
+            for i, (ax, ay, az, gx, gy, gz, _t) in enumerate(samples):
+                off = (k - 1 - i) * period_ns
+                u, m = now_ns - off, mono_ns - off
+                rows.append((u, m, f"{ax:.5f}", f"{ay:.5f}", f"{az:.5f}", f"{gx:.3f}", f"{gy:.3f}", f"{gz:.3f}"))
+                for j, v in enumerate((ax, ay, az, gx, gy, gz)): sums[j] += v * v
+                for j, v in enumerate((ax, ay, az)): peaks[j] = max(peaks[j], abs(v))
+                amag = math.sqrt(ax * ax + ay * ay + az * az)
+                amag_peak = max(amag_peak, amag)
+                # running means over 20 ms / 100 ms / the shock window
+                if len(buf20) == w20: s20 -= buf20[0]
+                buf20.append(amag); s20 += amag; peak20 = max(peak20, s20 / len(buf20))
+                if len(buf100) == w100: s100 -= buf100[0]
+                buf100.append(amag); s100 += amag; peak100 = max(peak100, s100 / len(buf100))
+                if len(bufs) == wshock: ss -= bufs[0]
+                bufs.append(amag); ss += amag; amag_w = ss / len(bufs)
+                # shock detection on the windowed magnitude
+                if amag_w >= thr:
+                    if shock is None:
+                        shock = {"start": u, "last": u, "peak": amag_w, "vec": (ax, ay, az)}
+                    else:
+                        shock["last"] = u
+                        if amag_w > shock["peak"]: shock["peak"], shock["vec"] = amag_w, (ax, ay, az)
+                elif shock is not None and u - shock["last"] > debounce_ns:
+                    self.write_queue.put(("shocks", [(utc_iso(shock["start"]), shock["start"], shock["last"],
+                                                     (shock["last"] - shock["start"]) / 1e6, f"{shock['peak']:.3f}",
+                                                     *(f"{v:.3f}" for v in shock["vec"]))]))
+                    self.session.event(f"shock {shock['peak']:.2f} g")
+                    shock = None
+            n += k
+            self.write_queue.put(("imu", rows))
+            if time.monotonic() - last_ov_report >= 60 and overflows:
+                self.session.event(f"imu FIFO overflows in last minute: {overflows}"); overflows = 0; last_ov_report = time.monotonic()
+            if time.monotonic() - last_summary >= c["summary_interval_s"] and n:
+                ts = self.timemon.status()["source"]
+                rms = [math.sqrt(s / n) for s in sums]
+                self.write_queue.put(("imu_summary", [(utc_iso(now_ns), now_ns, ts, n, *(f"{v:.5f}" for v in rms[:3]),
+                                                      *(f"{v:.4f}" for v in peaks), f"{amag_peak:.4f}", f"{peak20:.4f}", f"{peak100:.4f}",
+                                                      *(f"{v:.3f}" for v in rms[3:]), overflow_flag)]))
+                sums = [0.0] * 6; peaks = [0.0] * 3; amag_peak = 0.0; n = 0; overflow_flag = 0; peak20 = peak100 = 0.0
+                last_summary = time.monotonic()
+
+    def env_columns(self):
+        cols = []
+        if "dht22" in self.sensors: cols += ["dht22_temp_c", "dht22_rh_pct"]
+        if "sht30" in self.sensors: cols += ["sht30_temp_c", "sht30_rh_pct"]
+        if "qmp6988" in self.sensors: cols += ["qmp_pressure_pa", "qmp_temp_c", "baro_alt_m"]
+        if "imu" in self.sensors: cols += ["imu_temp_c"]
+        if "ds18b20" in self.sensors: cols += [f"ds18b20_{i}" for i in self.sensors["ds18b20"].devices]
+        return cols
+
+    def env_loop(self):
+        c = self.cfg["env"]
+        from .sensors.env3 import altitude_m
+        sn = self.sensors
+        fmt = lambda v, d=3: "" if v in ("", None) else f"{v:.{d}f}"
+        while not self.stop_event.is_set():
+            t0 = time.monotonic()
+            now_ns, mono_ns = self._ts()
+            row = [utc_iso(now_ns), now_ns, mono_ns, self.timemon.status()["source"]]
+            def safe(fn, n):
+                try: return fn()
+                except Exception as e:  # noqa: BLE001
+                    self.session.event(f"env read error: {e}"); return ("",) * n if n > 1 else ""
+            if "dht22" in sn:
+                t, rh = safe(sn["dht22"].read, 2); row += [fmt(t, 1), fmt(rh, 1)]
+            if "sht30" in sn:
+                t, rh = safe(sn["sht30"].read, 2); row += [fmt(t, 2), fmt(rh, 2)]
+            if "qmp6988" in sn:
+                p, qt = safe(sn["qmp6988"].read, 2); row += [fmt(p, 1), fmt(qt, 2), fmt(altitude_m(p), 1) if p != "" else ""]
+            if "imu" in sn:
+                row += [fmt(safe(sn["imu"].temperature_c, 1), 2)]
+            if "ds18b20" in sn:
+                temps = sn["ds18b20"].read_all()     # blocks ~750 ms
+                row += [fmt(temps[k], 4) for k in sn["ds18b20"].devices]
+            try: self.session.write("env", row)
+            except OSError as e:
+                self.set_state("ERROR", f"write failure: {e}"); self.stop_event.set(); return
+            self.stop_event.wait(max(0.0, c["interval_s"] - (time.monotonic() - t0)))
+
+    def gps_loop(self):
+        pos = self.cfg["logging"]["position_logging"]
+        while not self.stop_event.is_set():
+            now_ns, _ = self._ts()
+            snap = self.gps.snapshot(include_position=pos)
+            row = [utc_iso(now_ns), now_ns, self.timemon.status()["source"]] + [snap[k] for k in storage.HEADERS["gps.csv"][3:]]
+            try: self.session.write("gps", row)
+            except OSError as e:
+                self.set_state("ERROR", f"write failure: {e}"); self.stop_event.set(); return
+            self.stop_event.wait(1.0)
+
+    def health_loop(self):
+        while not self.stop_event.is_set():
+            now_ns, _ = self._ts()
+            st = self.timemon.status(); tr = st.get("tracking", {})
+            rc = self.session.row_counts()
+            self.session.write("health", (utc_iso(now_ns), now_ns, st["source"], cpu_temp_c(), throttled_hex(),
+                                          storage.free_mb(self.cfg["storage"]["mount_point"]),
+                                          tr.get("offset_s", ""), tr.get("ref_id", ""), rc.get("imu", 0), rc.get("env", 0)))
+            if storage.free_mb(self.cfg["storage"]["mount_point"]) < self.cfg["storage"]["min_free_mb"]:
+                self.session.event("USB drive below minimum free space - stopping")
+                threading.Thread(target=self.stop_logging, args=("auto:disk_full",), daemon=True).start(); return
+            self.update_led()
+            self.stop_event.wait(self.cfg["health"]["interval_s"])
+
+    def flush_loop(self):
+        while not self.stop_event.wait(self.cfg["logging"]["fsync_interval_s"]):
+            try: self.session.flush()
+            except OSError as e:
+                self.set_state("ERROR", f"write failure during flush: {e}"); self.stop_event.set(); return
+
+    def raw_loop(self):
+        """Copy the raw receiver stream from gpsd (?WATCH raw) into raw_ubx.bin."""
+        try:
+            s = socket.create_connection((self.cfg["gps"]["gpsd_host"], self.cfg["gps"]["gpsd_port"]), timeout=5)
+            s.sendall(b'?WATCH={"enable":true,"raw":2};\n')
+            s.settimeout(1.0)
+            while not self.stop_event.is_set():
+                try: data = s.recv(4096)
+                except socket.timeout: continue
+                if not data: break
+                self.session.write_raw(data)
+            s.close()
+        except OSError as e:
+            self.session.event(f"raw stream unavailable: {e}")
+
+    # ---------------- control API ----------------
+    def status(self):
+        mp = self.cfg["storage"]["mount_point"]
+        return {"version": __version__, "state": self.state, "error": self.error,
+                "session": os.path.basename(self.session.dir) if self.session else None,
+                "row_counts": self.session.row_counts() if self.session else {},
+                "usb_mounted": storage.usb_mounted(mp), "free_mb": storage.free_mb(mp),
+                "time": self.timemon.status(), "gps": self.gps.snapshot(include_position=self.cfg["logging"]["position_logging"]),
+                "gps_connected": self.gps.connected, "gps_enabled": self.cfg["gps"]["enabled"], "led_error": self.led.error, "button_error": self.button.error, "sensor_errors": self.sensor_errors,
+                "settings": cfgmod.runtime_snapshot(self.cfg), "cpu_temp_c": cpu_temp_c(), "throttled": throttled_hex(),
+                "uptime_s": time.monotonic()}
+
+    def dispatch(self, cmd, args, actor):
+        if cmd == "status": return self.status()
+        if cmd == "start": return self.start_logging(actor)
+        if cmd == "stop": return self.stop_logging(actor)
+        if cmd == "shutdown": threading.Thread(target=self.request_shutdown, args=(actor,), daemon=True).start(); return "shutting down"
+        if cmd == "set_setting":
+            if self.state == "LOGGING": raise RuntimeError("stop logging before changing settings")
+            key, val = args["key"], args["value"]
+            old = cfgmod.get(self.cfg, key)
+            new = cfgmod.set_runtime(key, val)
+            self.cfg = cfgmod.load()
+            self.audit.record(actor, "set_setting", {"key": key, "old": old, "new": new})
+            return {"key": key, "value": new}
+        if cmd == "sessions": return storage.list_sessions(self.cfg["storage"]["mount_point"], self.cfg["logging"]["session_prefix"])
+        if cmd == "sensor_check":
+            if self.state == "LOGGING": raise RuntimeError("cannot probe sensors while logging")
+            fails = self.open_sensors(); self.sensor_errors = fails
+            found = {k: True for k in self.sensors}
+            if "ds18b20" in self.sensors: found["ds18b20_ids"] = self.sensors["ds18b20"].devices
+            self.audit.record(actor, "sensor_check", {"fails": fails})
+            return {"found": found, "fails": fails}
+        if cmd == "time_status":
+            st = self.timemon.status()
+            rc, rtc = priv.run("rtc_read")
+            return {**st, "sources": timesync.chrony_sources(), "rtc": rtc if rc == 0 else f"unavailable ({rtc})"}
+        if cmd == "time_action":
+            action = args["action"]
+            if action not in ("rtc_write", "chrony_makestep", "chrony_burst"): raise ValueError("unknown time action")
+            rc, out = priv.run(action)
+            self.audit.record(actor, "time_action", {"action": action, "rc": rc, "out": out[-300:]}, "ok" if rc == 0 else "failed")
+            return {"rc": rc, "out": out}
+        if cmd == "gps_action":
+            if self.state == "LOGGING": raise RuntimeError("stop logging before reconfiguring the receiver")
+            preset = args["preset"]
+            rc, out = priv.ubxtool(preset)
+            self.audit.record(actor, "gps_action", {"preset": preset, "rc": rc}, "ok" if rc == 0 else "failed")
+            return {"rc": rc, "out": out}
+        if cmd == "ubx_presets": return sorted(priv.UBX_PRESETS)
+        if cmd == "imu_calibrate":
+            if self.state == "LOGGING": raise RuntimeError("stop logging before calibrating")
+            if "imu" not in self.sensors: raise RuntimeError("IMU not initialised - probe sensors first")
+            imu = self.sensors["imu"]
+            raw_scale = self.cfg["imu"]["accel_range_g"] / 32768.0
+            saved = imu.accel_scale; imu.accel_scale = raw_scale          # measure uncorrected
+            try: mean_g, sd_g, n = imu.rest_check(1.0)
+            finally: imu.accel_scale = saved
+            if not (n >= 100 and 0.85 < mean_g < 1.2 and sd_g < 0.03):
+                self.audit.record(actor, "imu_calibrate", {"mean_g": mean_g, "sd_g": sd_g, "n": n}, "refused")
+                raise RuntimeError(f"unit must be still on a level surface (read {mean_g:.3f} g, sd {sd_g:.3f}, n={n})")
+            corr = cfgmod.set_runtime("imu.scale_correction", round(1.0 / mean_g, 4))
+            self.cfg = cfgmod.load(); imu.accel_scale = raw_scale * corr
+            self.audit.record(actor, "imu_calibrate", {"mean_g": mean_g, "sd_g": sd_g, "n": n, "scale_correction": corr})
+            return {"measured_g": round(mean_g, 4), "sd_g": round(sd_g, 4), "n": n, "scale_correction": corr}
+        if cmd == "set_clock":
+            if self.state == "LOGGING": raise RuntimeError("stop logging before setting the clock")
+            if timesync.chrony_available(): raise RuntimeError("clock is managed by chrony/GPS on this build")
+            before = time.time()
+            rc, out = priv.set_clock(args["epoch_s"])
+            if rc == 0:
+                os.makedirs(os.path.dirname(timesync.CLOCK_SET_MARKER), exist_ok=True)
+                with open(timesync.CLOCK_SET_MARKER, "w") as f: f.write(f"{int(args['epoch_s'])} {actor}\n")
+                self.timemon._t = 0.0; self.update_led()
+            self.audit.record(actor, "set_clock", {"epoch_s": int(args["epoch_s"]), "was": int(before),
+                                                   "delta_s": round(int(args["epoch_s"]) - before, 1), "rc": rc},
+                              "ok" if rc == 0 else "failed")
+            return {"rc": rc, "out": out, "delta_s": round(int(args["epoch_s"]) - before, 1)}
+        if cmd == "usb_eject":
+            if self.state == "LOGGING": raise RuntimeError("stop logging first")
+            rc, out = priv.run("usb_unmount")
+            self.audit.record(actor, "usb_unmount", {"rc": rc}, "ok" if rc == 0 else "failed")
+            if rc == 0: self.set_state("SAFE_REMOVE")
+            return {"rc": rc, "out": out}
+        raise ValueError(f"unknown command {cmd!r}")
+
+    # ---------------- main loop ----------------
+    def run(self):
+        # 1-Wire enumeration and the DHT IIO device can appear 10-20 s after boot: retry rather
+        # than reporting a stale failure.
+        for attempt in range(12):
+            fails = self.open_sensors(); self.sensor_errors = fails
+            if not fails: break
+            log.warning("sensor init attempt %d: %s", attempt + 1, fails)
+            time.sleep(5)
+        self.set_state("READY")
+        self._last_reprobe = time.monotonic()
+        if self.cfg["logging"]["auto_start_on_boot"]:
+            # wait up to 60 s for the USB drive to be mounted by udev/systemd
+            for _ in range(60):
+                if storage.usb_mounted(self.cfg["storage"]["mount_point"]): break
+                time.sleep(1)
+            self.start_logging("auto:boot")
+        while True:
+            time.sleep(2)
+            with self.lock:
+                # While idle with a sensor missing, re-probe every 60 s so a reconnected sensor
+                # (or one that enumerated late) clears the warning without a restart.
+                if self.state in ("READY", "ERROR", "SAFE_REMOVE") and self.sensor_errors \
+                        and time.monotonic() - self._last_reprobe > 60:
+                    self.sensor_errors = self.open_sensors(); self._last_reprobe = time.monotonic()
+                if self.state in ("READY", "ERROR", "SAFE_REMOVE"):
+                    reason = self.readiness()
+                    if self.state == "SAFE_REMOVE" and storage.usb_mounted(self.cfg["storage"]["mount_point"]):
+                        self.set_state("READY")          # a (new) drive was inserted
+                    elif self.state != "SAFE_REMOVE":
+                        if reason and self.state != "ERROR": self.set_state("ERROR", reason)
+                        elif not reason and self.state == "ERROR" and "sensor" not in (self.error or ""): self.set_state("READY")
+                        elif self.state == "READY": self.update_led()
+
+def main():
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    d = Daemon()
+    def _term(*_):
+        d.audit.record("daemon", "stop", {"signal": "SIGTERM", "state": d.state})
+        if d.state == "LOGGING": d.stop_logging("daemon:sigterm", unmount=False)
+        d.led.stop(); sys.exit(0)
+    signal.signal(signal.SIGTERM, _term); signal.signal(signal.SIGINT, _term)
+    d.run()
+
+if __name__ == "__main__":
+    main()

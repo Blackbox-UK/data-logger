@@ -1,0 +1,47 @@
+[Unit]
+Description=Environmental data logger daemon
+Documentation=file:///opt/envlogger/docs/BUILD_GUIDE.md
+# Time sources (gps profile only; absent units are ignored) must be up before we log.
+# USB automount is handled by udev independently.
+After=local-fs.target gpsd.service chrony.service systemd-udev-settle.service
+
+[Service]
+Type=simple
+User=envlogger
+Group=envlogger
+SupplementaryGroups=i2c gpio dialout
+# lgpio creates its notification pipe (.lgd-nfy*) in the CWD, so this must be writable.
+WorkingDirectory=/var/lib/envlogger
+Environment=PYTHONUNBUFFERED=1 PYTHONPATH=/opt/envlogger
+ExecStart=/usr/bin/python3 -m envlogger.main
+Restart=on-failure
+RestartSec=3
+RuntimeDirectory=envlogger
+# envlogger-web (group) must be able to create its socket in /run/envlogger.
+# NB: systemd unit files do not allow trailing comments on a value line.
+RuntimeDirectoryMode=0770
+RuntimeDirectoryPreserve=yes
+StateDirectory=envlogger
+LogsDirectory=envlogger
+# Hardening. NoNewPrivileges is deliberately left off: the daemon uses sudo for the
+# fixed command list in /etc/sudoers.d/envlogger (unmount, hwclock, poweroff).
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=no
+ReadWritePaths=/media/logger /var/lib/envlogger /var/log/envlogger /sys/bus/w1/devices
+DeviceAllow=/dev/i2c-1 rw
+DeviceAllow=/dev/gpiochip0 rw
+DeviceAllow=/dev/gpiochip4 rw
+DeviceAllow=/dev/gpiomem rw
+DeviceAllow=/dev/vcio rw
+DeviceAllow=/dev/vcio_gencmd rw
+DevicePolicy=closed
+# No CapabilityBoundingSet= here: an empty set also strips the sudo helpers (date -s, mount,
+# poweroff, hwclock) of the capabilities they need. Privilege is limited by the sudoers whitelist.
+
+[Install]
+WantedBy=multi-user.target

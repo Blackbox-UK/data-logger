@@ -1,0 +1,1180 @@
+# envlogger — Step-by-Step Deployment Guide
+
+**Firmware 0.5.19** · generated 2026-09-17 15:12 UTC. Companion to `BUILD_GUIDE.md` (design,
+pin-out, BOM, LED codes). This document is the *procedure*: follow it top to bottom on a
+bench with the laptop next to the Pi. Every script and configuration file it uses is
+printed in full in Appendix A, so the unit can be rebuilt from this document alone.
+Regenerated automatically by `tools/release.sh`; do not edit by hand.
+
+Time required: about 2 hours the first time, 30 minutes for later units.
+
+---
+
+## Part 0 — Before you start
+
+This guide assumes a **Windows laptop** using **WinSCP** for file transfer and **PuTTY** (bundled
+with WinSCP) for the command line. Linux/macOS users can use `scp`/`ssh` and the optional
+`scripts/deploy.sh` instead.
+
+**Install on the laptop**
+- Raspberry Pi Imager — https://www.raspberrypi.com/software/
+- WinSCP — https://winscp.net (during setup tick *Install PuTTY*).
+
+**Login**: SSH and WinSCP use the `logger` account's **password** (set in Raspberry Pi Imager). Pick a
+strong one — it is the only thing protecting the shell — and record it in your unit log.
+
+**Files to have in a folder on the laptop** (e.g. `Documents\envlogger\`)
+- `envlogger-0.5.19.tar.gz` — the release tarball. Transfer it **as one file**; do not unpack it
+  on Windows (that loses Linux permissions and can change line endings).
+- This guide.
+
+**Build profile: `sysclock`.** No GPS HAT, no RTC: timestamps are pinned by the operator's
+noted time at the RUN button — **print and follow `SOP_TIME.md` and its run sheet.** GPS steps
+below are marked *(gps profile only)* and can be skipped.
+
+**This build**: Pi 3B+ · DS18B20 (GPIO4) · DHT22 (GPIO27) · MPU6886 IMU (I2C) · button (GPIO17) ·
+LEDs R/Y/G/B (GPIO22–25). GPS HAT is a future addition; its pins stay free.
+
+**Supported boards**: Pi 4B (as designed), Pi 3B/3B+ (recommended for lower power and heat), Pi 2B
+(32-bit OS; keep `imu.rate_hz` ≤ 500). The boot configuration adapts to the model automatically.
+Not suitable: Zero/Zero 2 W and 3A+ (no Ethernet), Pi 1/B+ (too slow).
+
+**You also need**: the assembled hardware (Part 1), a network with DHCP and internet for the *first*
+boot only, a plain Ethernet lead, a microSD card (16 GB+, A1/A2) and one or two USB sticks.
+
+**Conventions**: `pi$` = type into the PuTTY window (logged in to the Pi). `→` = expected result.
+The Pi login account is always **`logger`**.
+
+**WinSCP session (create once, save as "envlogger")**
+- File protocol *SFTP*, host name `envlogger.local` (changes to `192.168.7.1` after Part 4),
+  port 22, user name `logger`, password (tick *Save password* if the laptop is yours alone).
+- *Advanced → Environment → Transfer*: set default transfer mode to **Binary**.
+- Save. The **Open session in PuTTY** button (Ctrl+P) on the WinSCP toolbar gives you the `pi$` window.
+
+---
+
+## Part 1 — Hardware assembly
+
+Work with the Pi **unpowered**. Tick each line.
+
+1. ☐ Fit a passive heatsink to the Pi 3B+ SoC (Pi 4: also RAM and USB controller).
+2. ☐ (No GPS HAT in this profile.)
+3. ☐ Fit standoffs to the Pi for mounting in the enclosure.
+4. ☐ Fit a terminal-block breakout HAT (or 40-pin ribbon to a screw-terminal board) on the Pi's
+   header. All sensor wiring goes to it.
+5. ☐ Make the small breakout: 4.7 kΩ between GPIO4 (pin 7) and 3V3 (pin 1); four 330 Ω
+   resistors, one per LED; screw terminals for button and DS18B20.
+6. ☐ LEDs (discrete, long leg = anode): GPIO → 330 Ω → anode; all four cathodes → GND (pin 20).
+   Red GPIO22 (pin 15) · yellow GPIO23 (pin 16) · green GPIO24 (pin 18) · blue GPIO25 (pin 22).
+   Mount them in that order on the panel. A blue LED's forward voltage (~3 V) leaves little
+   headroom at 3.3 V — if it looks dim, use 150 Ω for the blue one only.
+7. ☐ Button: one side GPIO17 (pin 11), other side GND (pin 9). No resistor needed. Pin 1 is the
+   inner-row corner pin at the SD-card end; odd pins run along the inner row, so pin 9 and pin 11 are the
+   5th and 6th inner-row pins from that end, side by side. Test: press and `pinctrl get 17` reads `lo`.
+8. ☐ DS18B20: red → 3V3 (pin 1), black → GND (pin 6), yellow → GPIO4 (pin 7).
+9. ☐ IMU (Grove): red → 5V (pin 2/4), black → GND (pin 14), white (SDA) → GPIO2 (pin 3),
+   yellow (SCL) → GPIO3 (pin 5).
+9a. ☐ DHT22: VCC (+) → 3V3 (pin 1), GND (−) → GND (pin 25), DATA → GPIO27 (pin 13).
+   Bare 4-pin sensor: add 10 kΩ between DATA and 3V3 and leave the third pin unconnected.
+   3-pin module board: the pull-up is already fitted. Mount it outside the enclosure.
+10. ☐ (No antenna.)
+11. ☐ Do **not** connect anything to pins 8, 10, 12, 27, 28 (UART, PPS, HAT EEPROM — kept free for a future HAT).
+12. ☐ Enclosure: mount the stack, fit glands, panel RJ45 and USB couplers, LEDs and button
+    in the lid. IMU on a rigid plate to the test article; DHT22 outside the Pi's warm air.
+13. ☐ Visual check for shorts on the breakout; confirm no LED is wired to 5V.
+14. ☐ After Part 5, before closing the enclosure: `sudo i2cdetect -y 1` must show `68`. An empty
+    grid with the IMU powered almost always means the white/yellow (SDA/SCL) wires are swapped.
+
+---
+
+## Part 2 — Flash the SD card
+
+On the laptop, open **Raspberry Pi Imager**.
+
+1. Device: Raspberry Pi 3 (or your model). OS: *Raspberry Pi OS (other)* → **Raspberry Pi OS Lite (64-bit)** for a Pi 3B/3B+/4B
+   or Pi 2B v1.2; **Raspberry Pi OS Lite (32-bit)** for a Pi 2B v1.1 (check the board silkscreen).
+2. Storage: the microSD. Click Next → **Edit Settings**:
+   - General: hostname `envlogger`; username **`logger`** (exactly this — the scripts and guides assume it) with a strong password;
+     locale/timezone **UTC**; leave Wi-Fi *unticked*.
+   - Services: Enable SSH → **Use password authentication**.
+   - Options: untick telemetry.
+3. Save, Yes, write, wait for verification. Eject.
+
+---
+
+## Part 3 — First boot on your normal network (internet needed)
+
+1. Insert the SD card, connect the Pi to the router with Ethernet, apply power. The status LED
+   does nothing yet (software not installed). Wait ~90 s.
+2. Open the saved **envlogger** session in WinSCP (host `envlogger.local`; if that name does not
+   resolve, look up the Pi's address in the router's DHCP table and use that). Accept the host key
+   once. You should see the empty home folder `/home/logger`.
+3. Press **Ctrl+P** (Open in PuTTY) and update the OS:
+   ```
+   pi$ sudo apt update && sudo apt full-upgrade -y && sudo reboot
+   ```
+   Wait for it to come back, SSH in again.
+
+---
+
+## Part 4 — Install the software
+
+1. **Transfer the tarball with WinSCP**: in the right-hand pane you are in `/home/logger`. Drag
+   `envlogger-0.5.19.tar.gz` from the left pane (laptop) to the right pane. Transfer mode must be
+   *Binary* (WinSCP shows it in the transfer dialog). Wait for it to finish (~120 kB, instant).
+2. **Unpack and install** in the PuTTY window:
+   ```
+   pi$ sudo mkdir -p /opt/envlogger
+   pi$ sudo tar xzf ~/envlogger-0.5.19.tar.gz --strip-components=1 -C /opt/envlogger
+   pi$ cd /opt/envlogger && sudo ./scripts/install.sh
+   ```
+   The installer prints a banner naming the wired interface and warning that the address becomes
+   192.168.7.1 after reboot. It keeps running and logs to `/var/log/envlogger/install.log` even
+   if the PuTTY window is closed or the connection drops, and ends with a *Install complete* box.
+   If you are **re-running** it, the web-username prompt is skipped (the login already exists).
+
+   What happens (all of it audited into `/var/log/envlogger/audit.jsonl`):
+
+| # | Step | What you see / do |
+|---|------|-------------------|
+| 1 | `install_packages` — Install packages (apt) | apt runs for a few minutes. |
+| 2 | `create_users` — Create service users and groups | silent |
+| 3 | `install_app` — Install application files and default configuration | silent; keeps an existing /etc/envlogger/envlogger.toml |
+| 4 | `boot_config` — Boot configuration (I2C, 1-Wire, radios off; UART/PPS/RTC for the gps profile) | silent; edits config.txt and cmdline.txt |
+| 5 | `time_services` — Configure time services for the build profile | silent |
+| 6 | `usb_automount` — USB drive automount | silent |
+| 7 | `sudoers` — Privilege separation (sudoers whitelist) | `visudo -c` prints the parsed file OK |
+| 8 | `web` — Web interface: TLS certificate, password, nginx | **Prompts:** `Web UI username:` then `New password:` twice (this is the browser login, separate from the `logger` account) |
+| 9 | `systemd_enable` — Enable services in dependency order | prints created symlinks |
+| 10 | `network_static` — Fixed IP 192.168.7.1/24 on the wired interface, and DHCP for a directly connected laptop | lists NetworkManager profiles; states the new address applies at reboot |
+| 11 | `firewall` — Firewall, sysctl hardening, SSH settings | silent; `sshd -t` and `nft -c` validate the files; then the *Install complete* box |
+
+
+Linux/macOS alternative: `./scripts/deploy.sh envlogger.local envlogger-0.5.19.tar.gz` does
+steps 1–2 in one go over `scp`/`ssh`.
+
+→ ends with a boxed **Install complete (v0.5.19). Now: sudo reboot** message. If you do not see it,
+read `/var/log/envlogger/install.log` — the last lines say which step failed and why.
+
+**Important:** from the next reboot the Pi has the fixed address **192.168.7.1** and no
+route to the internet. Disconnect it from the router.
+
+---
+
+## Part 5 — Reboot, connect directly, verify
+
+1. `pi$ sudo reboot`, unplug from the router, connect the Ethernet lead **directly between
+   laptop and Pi**. Set the laptop's Ethernet to DHCP (it receives an address in
+   192.168.7.50–99 from the Pi within ~30 s of the link coming up) or to 192.168.7.2/24 manually.
+2. Watch the LEDs on power-up: all four flash → then **yellow** (ready, clock not yet set from a laptop) or **red ×1** (no USB stick — expected right now).
+3. In WinSCP, edit the saved session: host name → `192.168.7.1`, save, open it. Ctrl+P for
+   PuTTY, then run the checks:
+   ```
+   pi$ sudo /opt/envlogger/scripts/verify.sh
+   ```
+   → Every line `PASS`, except *USB drive mounted* (no stick yet). Fix any other `FAIL` using Part 10 before continuing.
+4. The `INFO system clock now:` line shows the Pi's idea of the time — it will be wrong. That is
+   expected and is fixed in Part 7 step 3.
+
+---
+
+## Part 6 — Prepare the USB stick
+
+On Windows: plug the stick into the laptop, open *This PC*, right-click the drive → **Format…** →
+File system **exFAT**, Allocation unit size default, Volume label **ENVLOG** (capitals), Quick
+Format → Start. Note the stick's make/serial for the deployment log.
+
+Alternative on the Pi — also the right tool for a stick that already carries another layout (e.g. a
+bootable installer image with several partitions, which Windows' Format cannot clean up). `lsblk` first
+to identify the stick, e.g. `/dev/sda`; the SD card is `mmcblk0`:
+```
+pi$ sudo /opt/envlogger/scripts/prepare-usb.sh /dev/sda
+```
+
+Insert the stick: within 3 s the **green** (or yellow) LED should come on. `verify.sh` now passes the
+USB line. Record the stick serial in `docs/DEPLOYMENT_LOG.md`.
+
+---
+
+## Part 7 — Web interface first-time setup
+
+1. Browse to **https://192.168.7.1/**. Accept the self-signed certificate warning — or, once, use
+   WinSCP to copy `/etc/envlogger/tls/cert.pem` to the laptop, double-click it → *Install
+   Certificate* → Local Machine → *Trusted Root Certification Authorities*, so the warning goes away.
+   Log in with the web user/password you set in Part 4.
+2. **Status**: state READY, USB mounted, time source shown (`SYSCLOCK-UNSET` until step 3).
+3. **Time**:
+   - First make sure the **laptop's** clock is right (Windows Settings → Time → *Sync now*).
+   - Click **Set Pi clock from this laptop's clock**. The message shows how far the Pi's clock
+     moved; source becomes `SYSCLOCK-SET` and the green LED replaces the yellow one. This is audited.
+   - Do this again whenever the unit has been powered off before a run. The run-sheet note at
+     the RUN button is still mandatory — see `SOP_TIME.md` (also under *Time SOP* in the web UI).
+4. **Settings** — set for this deployment (every change is audited):
+- `env3.sht30_heater` (default `False`)
+- `gps.raw_ubx_logging` (default `False`)
+- `imu.accel_range_g` (default `16`)
+- `imu.gyro_range_dps` (default `2000`)
+- `imu.rate_hz` (default `500`)
+- `imu.scale_correction` (default `1.0`)
+- `imu.shock_threshold_g` (default `4.0`)
+- `imu.shock_window_ms` (default `20`)
+- `logging.auto_start_on_boot` (default `False`)
+- `logging.position_logging` (default `False`)
+- `logging.rotation_minutes` (default `60`)
+
+   In particular set `imu.rate_hz` / `imu.shock_threshold_g` for the test (`logging.position_logging` and `gps.raw_ubx_logging` only
+   matter once the GPS HAT is fitted). Changes are refused while logging.
+5. **Audit**: confirm *Chain check: N records verified* and that your setting changes appear
+   with your username.
+
+---
+
+## Part 8 — First logging test
+
+1. Look at a reference clock and **write the time down** (this is the SOP habit). Short-press the button → **blue heartbeat**. Tap the enclosure a few times.
+2. After 60 s short-press again, noting the time again → **red+blue flashing** (flushing/unmounting) then **green+blue flashing** (safe to remove).
+3. Pull the stick, open it on the laptop. In `SESSION_<timestamp>/`:
+   - `meta.json` has `version`, `time_at_start.source`, `position_logging`.
+   - `imu_000.csv` has roughly `60 × imu.rate_hz` rows; `imu_summary.csv` 60 rows; `shocks.csv`
+     has your taps; `env.csv` 60 rows with `dht22_temp_c`, `dht22_rh_pct`, `imu_temp_c` and one
+     `ds18b20_<id>` column per probe (DHT22 values repeat every other row — it updates every 2 s);
+     `gps.csv` 60 rows; `health.csv` 6 rows.
+   - `sha256sum -c manifest.sha256` → all `OK` (Windows: `certutil -hashfile <file> SHA256`).
+   - Apply your noted times: `python tools\retime.py "<session folder>" --start "YYYY-MM-DD hh:mm:ss" --stop "…" --tz +01:00`
+     → prints the offset (should be near zero here, since you just set the clock) and writes `retimed/`.
+4. Reinsert the stick — green LED returns. Web UI → Sessions shows the run.
+5. Hold the button 3 s → all four LEDs steady → wait 20 s → remove power. Re-apply power and confirm it
+   returns to READY on its own. Add a line to `docs/DEPLOYMENT_LOG.md`.
+
+---
+
+## Part 9 — Optional: lock the SD card (read-only root)
+
+Do this last, only for units going onto a rig where power will be cut abruptly.
+```
+pi$ sudo raspi-config     # Performance Options → Overlay File System → Enable → also write-protect boot → reboot
+```
+Consequences: web-UI setting changes and the on-device audit log no longer survive a reboot
+(they live in RAM). Configure everything **before** enabling, and note "overlay on" in the
+deployment log. To update software later: disable the overlay, reboot, update, re-enable.
+
+---
+
+## Part 10 — Troubleshooting
+
+| Symptom | Check | Fix |
+|---|---|---|
+| No LED ever lights but `systemctl status envlogger` is running | `sudo journalctl -u envlogger -b | grep -i 'LEDS DISABLED\|Fallback'` | GPIO backend failed (should not happen since 0.5.6). Test: `cd /tmp && sudo -u envlogger python3 -c "from gpiozero import LED; import time; l=LED(22); l.on(); time.sleep(2)"` |
+| Button press does nothing (LED stays green) | Web UI *Start logging* works? `pinctrl get 17` reads `lo` while pressed? `journalctl -u envlogger -b \| grep -i button` | Web works + pin never goes `lo` → wiring: switch between pin 11 (GPIO17) and GND. Journal shows `BUTTON DISABLED` → GPIO problem |
+| No LED ever lights | `pi$ systemctl status envlogger` | LED polarity (long leg to the resistor/GPIO, short leg to GND); `journalctl -u envlogger -b` |
+| One LED never lights | swap it with a known-good one | That LED reversed or its resistor/GPIO wiring |
+| Red ×1 | `pi$ lsblk -f` shows stick but no mount | Label must be exactly `ENVLOG`, exFAT/FAT; `pi$ sudo systemctl start envlogger-usb` and read the error |
+| Red ×2 | `df -h /media/logger` | Stick full — copy off and reformat |
+| Red ×3, or journal says `/dev/i2c-1: No such file` | `ls /dev/i2c*`; `lsmod | grep i2c_dev` | `i2c-dev` module not loaded: `sudo modprobe i2c-dev`; the installer writes `/etc/modules-load.d/envlogger.conf` since 0.5.6 |
+| Red ×3 | `pi$ i2cdetect -y 1` | 0x68 missing: IMU Grove wiring (white=SDA, yellow=SCL), 5V on red |
+| DHT22 columns empty / `verify.sh` DHT22 FAIL | `ls /sys/bus/iio/devices/*/name`; `dmesg | grep dht` | Overlay not loaded (reboot after install), DATA on wrong pin, missing 10 kΩ pull-up, lead too long. Occasional single failed reads are normal |
+| Red ×4 | `dmesg | tail` | Stick I/O errors — replace stick |
+| No DS18B20 (`ls /sys/bus/w1/devices` empty) | pull-up fitted? `config-envlogger.txt` included? | Check `grep include /boot/firmware/config.txt`; 4.7 kΩ to 3V3 on GPIO4 |
+| Yellow LED stays on (sysclock profile) | Time page: *clock has NOT been set* | Set the clock from the laptop (Part 7). Logging still works; note the time on the run sheet |
+| Session times look hours/days wrong | `meta.json` → `time_at_start.source` = `SYSCLOCK-UNSET` | Expected without GPS: run `tools/retime.py` with the run-sheet times |
+| No PPS (`ppstest /dev/pps0` silent) *(gps)* | receiver has no fix yet | Antenna outdoors; `gpsmon` shows sats. PPS only starts after a fix |
+| `gpsd` no data *(gps)* | `pi$ sudo systemctl status gpsd; ls -l /dev/ttyAMA0` | `cmdline.txt` still has `console=serial0`? `disable-bt` overlay applied? Reboot after install |
+| chrony stays `RTC` *(gps)* | `chronyc sources -v` | Wait for PPS; `chronyc makestep` from the Time page once GPS is up |
+| Browser: 502 | `systemctl status envlogger-web` | Daemon socket missing → restart `envlogger` then `envlogger-web` |
+| Browser: can't connect | `ip -4 a` on Pi; laptop IP | Laptop must be 192.168.7.x; firewall allows 443 only on the wired interface |
+| WinSCP: *Access denied* | Username `logger`, password as set in Imager | Caps lock / keyboard layout; after 4 failed tries the connection drops — reconnect |
+| WinSCP can't find `envlogger.local` | router DHCP table | Use the IP address instead; mDNS needs Bonjour on Windows (installing iTunes/Bonjour Print Services provides it) |
+| Forgotten password | — | Mount the SD card's boot partition on the laptop and create `userconf.txt` per the Raspberry Pi docs, or re-flash (15 minutes; no data lives on the card) |
+| Pi still gets a DHCP address after reboot | Find it on the router, log in, `pi$ sudo /opt/envlogger/scripts/netcheck.sh` (interface name, profiles, NM errors, install log) | `sudo nmcli con up envlogger-eth0`; check `/etc/NetworkManager/conf.d/envlogger.conf` exists; `journalctl -b -u NetworkManager` for the activation error; `verify.sh` lists any other profile that still autoconnects |
+| Install stopped / session dropped part-way | `pi$ tail -40 /var/log/envlogger/install.log` | Since 0.5.4 the installer survives a disconnect; just re-run it — every step is safe to repeat |
+| Image uses dhcpcd, not NetworkManager (`systemctl status dhcpcd` active) | — | `install.sh` writes `/etc/dhcpcd.conf` instead; check the `# envlogger static` block is there |
+| Windows doesn't show the stick (Pi mounts it fine) | `sudo sfdisk -l /dev/sda` type is *Linux filesystem* | `sudo sfdisk --part-type /dev/sda 1 EBD0A0A2-B9E5-4433-87C0-68B6B72699C7` (Microsoft basic data); `prepare-usb.sh` does this since 0.5.10 |
+| Laptop gets no address (169.254.x.x) | `pi$ systemctl status dnsmasq; journalctl -u dnsmasq` | Set the laptop to 192.168.7.2/24 manually as a workaround; dnsmasq needs eth0 link up and port 67 open in nftables |
+| Need internet for apt | — | Plug into the router and: `pi$ sudo nmcli con add type ethernet ifname eth0 con-name tmp-dhcp ipv4.method auto && sudo nmcli con up tmp-dhcp`; afterwards `sudo nmcli con delete tmp-dhcp` and reboot |
+
+---
+
+## Part 11 — Updating a unit to a new release
+
+1. WinSCP (session `192.168.7.1`): drag the new `envlogger-<new>.tar.gz` into `/home/logger`.
+2. PuTTY:
+   ```
+   pi$ sudo /opt/envlogger/scripts/update.sh ~/envlogger-<new>.tar.gz
+   ```
+`update.sh` refuses while logging or while the overlay is enabled, keeps the previous version
+in `/opt/envlogger.prev-<old>`, re-runs the installer and writes a `software_update` audit record.
+Re-run `verify.sh` afterwards. Read the new release's `CHANGELOG.md` section first for any
+manual steps.
+
+---
+
+## Appendix A — Every script and configuration file (v0.5.19)
+
+
+### `scripts/install.sh`
+```bash
+#!/usr/bin/env bash
+# envlogger installer - idempotent. Run as root from /opt/envlogger.
+# Each step is a function named step_<id>; ids match tools/steps.toml and the order below is
+# checked by tools/check_order.py against the declared dependencies.
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")/.." && pwd)"
+[ "$(id -u)" -eq 0 ] || { echo "run as root"; exit 1; }
+# Survive an SSH disconnect: ignore hangup and log everything, so the install always finishes
+# and you can read what happened in /var/log/envlogger/install.log afterwards.
+trap '' HUP PIPE
+mkdir -p /var/log/envlogger
+exec > >(tee -a --output-error=warn /var/log/envlogger/install.log) 2>&1
+echo "===== envlogger install $(date -u '+%Y-%m-%dT%H:%M:%SZ') ====="
+[ "$HERE" = "/opt/envlogger" ] || echo "WARNING: expected to run from /opt/envlogger (got $HERE)"
+VERSION="$(cat "$HERE/VERSION")"
+PI_USER=logger
+if [ "${SUDO_USER:-}" != "$PI_USER" ]; then echo "WARNING: expected to be run as: sudo ./scripts/install.sh from the '$PI_USER' account (got '${SUDO_USER:-root}')"; fi
+id "$PI_USER" &>/dev/null || { echo "ERROR: Pi account '$PI_USER' does not exist - create it in Raspberry Pi Imager (see DEPLOYMENT_GUIDE Part 2)"; exit 1; }
+BOOT=/boot/firmware; [ -d $BOOT ] || BOOT=/boot
+AUDIT=/var/log/envlogger/audit.jsonl
+# Build profile from the *installed* config if present (so re-runs honour edits), else the repo default.
+CFG=/etc/envlogger/envlogger.toml; [ -f $CFG ] || CFG="$HERE/config/envlogger.toml"
+PROFILE="$(python3 -c "import tomllib,sys;print('gps' if tomllib.load(open(sys.argv[1],'rb'))['gps']['enabled'] else 'sysclock')" "$CFG")"
+echo "Build profile: $PROFILE  (set [gps] enabled in $CFG to change)"
+# Detect the wired interface: never assume eth0 (Bookworm may use enx.../end0 names).
+IFACE="$(ip -o link show | awk -F': ' '$2 ~ /^(eth|en)/ {print $2; exit}')"
+[ -n "$IFACE" ] || { echo "ERROR: no wired Ethernet interface found (ip link)"; exit 1; }
+CUR_IP="$(ip -4 -o addr show "$IFACE" | awk '{print $4}' | head -1)"
+cat <<BANNER
+
+  ###################################################################
+  #  Wired interface: $IFACE   current address: ${CUR_IP:-none}
+  #  After this install and a REBOOT the Pi will be at 192.168.7.1
+  #  (static, no DHCP). Connect the laptop directly to the Pi and
+  #  browse to https://192.168.7.1/  or  ssh logger@192.168.7.1
+  #  Full log: /var/log/envlogger/install.log
+  ###################################################################
+
+BANNER
+log(){ echo -e "\e[1;34m[install]\e[0m $*"; }
+audit(){ PYTHONPATH="$HERE" python3 -m envlogger.audit "$AUDIT" "install:${SUDO_USER:-root}" "$1" "${2:-{\}}" >/dev/null || true
+         id envlogger &>/dev/null && chown envlogger:envlogger "$AUDIT" 2>/dev/null || true; }   # daemon must be able to append
+
+step_install_packages(){
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get update || log "apt-get update failed (no internet? fine for a re-run) - using cached package lists"
+  apt-get install -y i2c-tools nginx-light gunicorn python3-flask python3-smbus2 python3-gpiozero python3-lgpio \
+      python3-jinja2 exfatprogs nftables apache2-utils rsync dnsmasq
+  if [ "$PROFILE" = gps ]; then
+    apt-get install -y gpsd gpsd-clients chrony pps-tools python3-gps
+    apt-get purge -y fake-hwclock || true          # real RTC on the HAT
+  else
+    apt-get install -y fake-hwclock                 # restores last-known time at boot (see docs/SOP_TIME.md)
+    apt-get purge -y chrony gpsd 2>/dev/null || true
+  fi
+  apt-get autoremove -y
+}
+
+step_create_users(){
+  getent group envlogger >/dev/null || groupadd --system envlogger
+  getent group i2c >/dev/null || groupadd --system i2c
+  getent group gpio >/dev/null || groupadd --system gpio
+  id envlogger &>/dev/null || useradd --system --gid envlogger --groups i2c,gpio,dialout --home /var/lib/envlogger --shell /usr/sbin/nologin envlogger
+  id envlogger-web &>/dev/null || useradd --system --gid envlogger --home /nonexistent --shell /usr/sbin/nologin envlogger-web
+  usermod -aG envlogger www-data
+}
+
+step_install_app(){
+  install -d -m 0750 -o envlogger -g envlogger /var/lib/envlogger /var/log/envlogger /media/logger
+  install -d -m 0755 /etc/envlogger
+  [ -f /etc/envlogger/envlogger.toml ] || install -m 0644 "$HERE/config/envlogger.toml" /etc/envlogger/envlogger.toml
+  [ -f /var/lib/envlogger/web_secret ] || { head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > /var/lib/envlogger/web_secret; chown envlogger:envlogger /var/lib/envlogger/web_secret; chmod 0640 /var/lib/envlogger/web_secret; }
+  chown -R root:root "$HERE"; chmod -R a+rX,go-w "$HERE"
+  find "$HERE" -name '__pycache__' -type d -exec rm -rf {} + 2>/dev/null || true
+  install -m 0644 "$HERE/system/envlogger.service" "$HERE/system/envlogger-web.service" /etc/systemd/system/
+  sed "s/@UID@/$(id -u envlogger)/; s/@GID@/$(id -g envlogger)/" "$HERE/system/envlogger-usb.service" > /etc/systemd/system/envlogger-usb.service
+  chown envlogger:envlogger /var/lib/envlogger /var/log/envlogger; [ -f "$AUDIT" ] && chown envlogger:envlogger "$AUDIT" || true
+  install -m 0644 "$HERE/system/99-envlogger-usb.rules" /etc/udev/rules.d/
+  systemctl daemon-reload; udevadm control --reload
+}
+
+step_boot_config(){
+  install -m 0644 "$HERE/system/modules-envlogger.conf" /etc/modules-load.d/envlogger.conf
+  modprobe i2c-dev 2>/dev/null || true
+  install -m 0644 "$HERE/system/config-envlogger.txt" $BOOT/config-envlogger.txt
+  grep -q '^include config-envlogger.txt' $BOOT/config.txt || echo 'include config-envlogger.txt' >> $BOOT/config.txt
+  if [ "$PROFILE" = gps ]; then
+    install -m 0644 "$HERE/system/config-envlogger-gps.txt" $BOOT/config-envlogger-gps.txt
+    grep -q '^include config-envlogger-gps.txt' $BOOT/config.txt || echo 'include config-envlogger-gps.txt' >> $BOOT/config.txt
+    sed -i -E 's/console=serial0,115200 ?//; s/console=ttyAMA0,115200 ?//' $BOOT/cmdline.txt
+    systemctl disable --now serial-getty@ttyAMA0.service serial-getty@serial0.service 2>/dev/null || true
+  else
+    sed -i '/^include config-envlogger-gps.txt/d' $BOOT/config.txt; rm -f $BOOT/config-envlogger-gps.txt
+  fi
+  systemctl disable --now hciuart.service bluetooth.service wpa_supplicant.service 2>/dev/null || true
+  systemctl mask hciuart.service bluetooth.service wpa_supplicant.service 2>/dev/null || true
+}
+
+step_time_services(){
+  # No NTP source on an isolated network in either profile
+  systemctl disable --now systemd-timesyncd.service 2>/dev/null || true
+  if [ "$PROFILE" = gps ]; then
+    install -m 0644 "$HERE/system/gpsd.default" /etc/default/gpsd
+    install -d /etc/chrony/conf.d
+    install -m 0644 "$HERE/system/chrony-envlogger.conf" /etc/chrony/conf.d/envlogger.conf
+    systemctl disable gpsd.socket 2>/dev/null || true   # gpsd runs as a service with -n, not socket-activated
+  else
+    # sysclock profile: fake-hwclock saves the time every hour and at shutdown; the daemon also
+    # saves it whenever the operator sets the clock from the web UI.
+    # Trixie splits the unit into -load / -save(+timer); older releases have fake-hwclock.service
+    systemctl enable fake-hwclock-load.service fake-hwclock-save.timer 2>/dev/null || systemctl enable fake-hwclock.service 2>/dev/null || true
+  fi
+}
+
+step_usb_automount(){
+  # nothing else to install here - files placed in install_app; ensure mountpoint perms
+  install -d -m 0750 -o envlogger -g envlogger /media/logger
+}
+
+step_sudoers(){
+  install -m 0440 "$HERE/system/sudoers-envlogger" /etc/sudoers.d/envlogger.tmp
+  visudo -cf /etc/sudoers.d/envlogger.tmp && mv /etc/sudoers.d/envlogger.tmp /etc/sudoers.d/envlogger
+}
+
+step_web(){
+  install -d -m 0750 -g www-data /etc/envlogger/tls
+  if [ ! -f /etc/envlogger/tls/cert.pem ]; then
+    openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 3650 \
+      -subj "/CN=envlogger" -addext "subjectAltName=DNS:envlogger,IP:192.168.7.1" \
+      -keyout /etc/envlogger/tls/key.pem -out /etc/envlogger/tls/cert.pem 2>/dev/null
+    chgrp www-data /etc/envlogger/tls/key.pem; chmod 0640 /etc/envlogger/tls/key.pem
+  fi
+  if [ ! -f /etc/envlogger/htpasswd ]; then
+    read -rp "Web UI username: " WEBUSER </dev/tty
+    htpasswd -B -c /etc/envlogger/htpasswd "$WEBUSER" </dev/tty
+    chgrp www-data /etc/envlogger/htpasswd; chmod 0640 /etc/envlogger/htpasswd
+  else
+    log "web login already exists ($(cut -d: -f1 /etc/envlogger/htpasswd | tr '\n' ' ')) - to add/change: sudo htpasswd -B /etc/envlogger/htpasswd <user>"
+  fi
+  install -m 0644 "$HERE/system/nginx-envlogger.conf" /etc/nginx/sites-available/envlogger
+  ln -sf /etc/nginx/sites-available/envlogger /etc/nginx/sites-enabled/envlogger
+  rm -f /etc/nginx/sites-enabled/default
+  nginx -t
+}
+
+step_systemd_enable(){
+  systemctl daemon-reload
+  systemctl enable envlogger.service envlogger-web.service nginx.service nftables.service
+  [ "$PROFILE" = gps ] && systemctl enable gpsd.service chrony.service || true
+}
+
+step_network_static(){
+  # DHCP server for the laptop (eth0 only, no DNS). bind-dynamic lets it start before eth0 is up.
+  sed "s/@IFACE@/$IFACE/" "$HERE/system/dnsmasq-envlogger.conf" > /etc/dnsmasq.d/envlogger.conf
+  systemctl enable dnsmasq.service
+  if systemctl is-enabled --quiet NetworkManager 2>/dev/null || systemctl is-active --quiet NetworkManager; then
+    install -d -m 0755 /etc/NetworkManager/conf.d
+    install -m 0644 "$HERE/system/NetworkManager-envlogger.conf" /etc/NetworkManager/conf.d/envlogger.conf
+    sed "s/@IFACE@.*/$IFACE/" "$HERE/system/eth0-static.nmconnection" > /etc/NetworkManager/system-connections/envlogger-eth0.nmconnection
+    chmod 0600 /etc/NetworkManager/system-connections/envlogger-eth0.nmconnection; chown root:root /etc/NetworkManager/system-connections/envlogger-eth0.nmconnection
+    nmcli connection reload
+    # Every other Ethernet profile (e.g. the auto-created "Wired connection 1", or one made by
+    # Imager) is set to never autoconnect, so ours is the only candidate at boot.
+    nmcli -t -f UUID,TYPE connection show | awk -F: '$2=="802-3-ethernet"{print $1}' | while read -r u; do
+      [ "$u" = "5b1c9e2a-7f3d-4c8e-9a61-0e2f4d6b8c10" ] && continue
+      nmcli connection modify uuid "$u" connection.autoconnect no || true
+      log "disabled autoconnect on NM profile $u"
+    done
+    nmcli connection show envlogger-eth0 >/dev/null || { echo "ERROR: NetworkManager did not load envlogger-eth0"; exit 1; }
+    log "NetworkManager profiles now:"; nmcli -f NAME,TYPE,DEVICE,AUTOCONNECT,AUTOCONNECT-PRIORITY connection show
+    log "Static IP profile installed for $IFACE (NetworkManager). It takes effect at REBOOT (not now, so this session survives)."
+  elif [ -f /etc/dhcpcd.conf ]; then
+    grep -q '^# envlogger static' /etc/dhcpcd.conf || { echo '# envlogger static'; sed "s/@IFACE@/$IFACE/" "$HERE/system/dhcpcd-envlogger.conf"; } >> /etc/dhcpcd.conf
+    log "Static IP configured in /etc/dhcpcd.conf (dhcpcd image). Takes effect at reboot."
+  else
+    echo "ERROR: neither NetworkManager nor dhcpcd found - cannot configure the static address"; exit 1
+  fi
+}
+
+step_firewall(){
+  sed "s/@IFACE@/$IFACE/g" "$HERE/system/nftables.conf" > /etc/nftables.conf; chmod 0755 /etc/nftables.conf
+  nft -c -f /etc/nftables.conf
+  install -m 0644 "$HERE/system/sysctl-envlogger.conf" /etc/sysctl.d/90-envlogger.conf
+  install -m 0644 "$HERE/system/sshd-envlogger.conf" /etc/ssh/sshd_config.d/envlogger.conf
+  sshd -t
+}
+
+run_step(){ log "step: $1"; "step_$1"; audit "install_step" "{\"step\":\"$1\",\"version\":\"$VERSION\"}"; }
+
+audit "install_begin" "{\"version\":\"$VERSION\"}"
+run_step install_packages
+run_step create_users
+run_step install_app
+run_step boot_config
+run_step time_services
+run_step usb_automount
+run_step sudoers
+run_step web
+run_step systemd_enable
+run_step network_static
+run_step firewall
+audit "install_complete" "{\"version\":\"$VERSION\"}"
+chown envlogger:envlogger "$AUDIT"
+cat <<DONE
+
+  ###################################################################
+  #  Install complete (v$VERSION).  Now:  sudo reboot
+  #  Then connect the laptop DIRECTLY to the Pi and use 192.168.7.1
+  #  If 192.168.7.1 does not answer, find the Pi on your router and run
+  #     sudo /opt/envlogger/scripts/netcheck.sh
+  #  and read /var/log/envlogger/install.log
+  ###################################################################
+DONE
+sync; sleep 0.3
+sync; sleep 0.3
+```
+
+### `scripts/verify.sh`
+```bash
+#!/usr/bin/env bash
+# Post-reboot verification. Prints PASS/FAIL per check; exit code = number of failures.
+set -u
+fails=0
+PROFILE="$(python3 -c "import tomllib;print('gps' if tomllib.load(open('/etc/envlogger/envlogger.toml','rb'))['gps']['enabled'] else 'sysclock')")"
+echo "Build profile: $PROFILE"
+chk(){ if eval "$2" >/dev/null 2>&1; then echo "PASS  $1"; else echo "FAIL  $1"; fails=$((fails+1)); fi; }
+chk "/dev/i2c-1 present (i2c-dev module)" "test -e /dev/i2c-1"
+chk "lgpio usable as envlogger user" "cd /var/lib/envlogger && sudo -u envlogger python3 -c 'import lgpio; h=lgpio.gpiochip_open(0); lgpio.gpiochip_close(h)'"
+i2c="$(i2cdetect -y 1 2>/dev/null)"
+chk "I2C 0x68 MPU6886" "grep -qi ' 68' <<<'$i2c'"
+ENV3="$(python3 -c "import tomllib;print(tomllib.load(open('/etc/envlogger/envlogger.toml','rb'))['env3']['enabled'])")"
+[ "$ENV3" = True ] && for a in "44 SHT30" "70 QMP6988"; do set -- $a; chk "I2C 0x$1 $2" "grep -qi ' $1' <<<'$i2c'"; done
+chk "1-Wire probe(s) present" "ls /sys/bus/w1/devices/ | grep -q '^28-'"
+chk "DHT22 IIO device present" "grep -qs dht11 /sys/bus/iio/devices/iio:device*/name"
+chk "DHT22 reading (may need a retry)" "for i in 1 2 3; do cat /sys/bus/iio/devices/iio:device*/in_humidityrelative_input 2>/dev/null && break; sleep 2; done"
+if [ "$PROFILE" = gps ]; then
+  for a in "42 GPS" "52 RTC"; do set -- $a; chk "I2C 0x$1 $2" "grep -qi ' $1' <<<'$i2c' || grep -q 'UU' <<<'$i2c'"; done
+  chk "RTC device /dev/rtc0" "test -e /dev/rtc0"
+  chk "RTC readable" "hwclock -r"
+  chk "PPS device /dev/pps0" "test -e /dev/pps0"
+  chk "PPS pulses arriving (3 s)" "timeout 3 ppstest /dev/pps0 | grep -q 'assert'"
+  chk "UART free of console" "! grep -q console=serial0 /boot/firmware/cmdline.txt"
+else
+  chk "fake-hwclock enabled (load at boot)" "systemctl is-enabled --quiet fake-hwclock-load 2>/dev/null || systemctl is-enabled --quiet fake-hwclock"
+  chk "chrony absent (sysclock profile)" "! command -v chronyc"
+  echo "INFO  system clock now: $(date -u '+%Y-%m-%d %H:%M:%S UTC')  <- set it from the web UI Time page before deployment"
+fi
+chk "Bluetooth disabled" "! systemctl is-active --quiet bluetooth"
+chk "Wi-Fi absent" "! ip link show wlan0"
+for s in envlogger envlogger-web nginx nftables NetworkManager; do chk "service $s active" "systemctl is-active --quiet $s"; done
+if [ "$PROFILE" = gps ]; then
+  for s in gpsd chrony; do chk "service $s active" "systemctl is-active --quiet $s"; done
+  chk "gpsd reporting (TPV)" "timeout 5 gpspipe -w -n 10 | grep -q TPV"
+  chk "chrony has sources" "chronyc sources | grep -qE 'GPS|PPS'"
+fi
+IFACE="$(ip -o link show | awk -F': ' '$2 ~ /^(eth|en)/ {print $2; exit}')"; echo "Wired interface: $IFACE"
+chk "$IFACE is 192.168.7.1" "ip -4 addr show $IFACE | grep -q '192.168.7.1/24'"
+chk "$IFACE has no DHCP-assigned address" "[ \$(ip -4 addr show $IFACE | grep -c 'inet ') -eq 1 ]"
+chk "sshd running" "systemctl is-active --quiet ssh"
+chk "no other NM ethernet profile autoconnects" "! nmcli -t -f NAME,TYPE,AUTOCONNECT con show 2>/dev/null | grep 802-3-ethernet | grep -v '^envlogger-eth0:' | grep -q ':yes\$'"
+chk "dnsmasq (laptop DHCP) active" "systemctl is-active --quiet dnsmasq"
+chk "nftables ruleset loaded" "nft list ruleset | grep -q 'dport { 22, 80, 443 }'"
+chk "sshd: no root login" "sshd -T | grep -q 'permitrootlogin no'"
+chk "control socket" "test -S /run/envlogger/control.sock"
+chk "web socket" "test -S /run/envlogger/web.sock"
+chk "web app answers behind nginx (401 expected without login)" "curl -ks -o /dev/null -w '%{http_code}' --unix-socket /run/envlogger/web.sock http://localhost/ | grep -qE '200|302'"
+chk "HTTPS answers" "curl -ks -o /dev/null -w '%{http_code}' https://192.168.7.1/ | grep -q 401"
+chk "USB drive mounted (label ENVLOG)" "mountpoint -q /media/logger"
+chk "audit chain intact" "PYTHONPATH=/opt/envlogger python3 -m envlogger.audit /var/log/envlogger/audit.jsonl verify"
+[ "$PROFILE" = gps ] && { echo; echo "chrony tracking:"; chronyc tracking 2>/dev/null | head -4; }
+echo; echo "$fails failure(s)"; exit $fails
+```
+
+### `scripts/deploy.sh`
+```bash
+#!/usr/bin/env bash
+# Run on your LAPTOP. Copies the release tarball to the Pi, unpacks it to /opt/envlogger and
+# runs the installer over SSH.   Usage: scripts/deploy.sh <pi-address> [envlogger-x.y.z.tar.gz]
+# The Pi login account is always "logger" (created in Raspberry Pi Imager).
+set -euo pipefail
+PI_USER=logger
+HOST="${1:?usage: deploy.sh <pi-address> [tarball]}"
+TARGET="${PI_USER}@${HOST#*@}"
+TARBALL="${2:-$(ls -t envlogger-*.tar.gz 2>/dev/null | head -1)}"
+[ -f "$TARBALL" ] || { echo "tarball not found: $TARBALL"; exit 1; }
+echo "==> copying $TARBALL to $TARGET"
+scp "$TARBALL" "$TARGET:/tmp/envlogger.tar.gz"
+echo "==> installing (you will be asked for the sudo password and, first time, a web UI user/password)"
+ssh -t "$TARGET" 'set -e
+  sudo mkdir -p /opt/envlogger
+  sudo tar xzf /tmp/envlogger.tar.gz --strip-components=1 -C /opt/envlogger
+  rm -f /tmp/envlogger.tar.gz
+  cd /opt/envlogger && sudo ./scripts/install.sh'
+echo "==> done. Reboot the Pi, connect directly, then: ssh logger@192.168.7.1 sudo /opt/envlogger/scripts/verify.sh"
+```
+
+### `scripts/prepare-usb.sh`
+```bash
+#!/usr/bin/env bash
+# Format a USB stick as exFAT with the label ENVLOG (the only label the logger will mount).
+# Works on the Pi or any Linux laptop with exfatprogs.   Usage: sudo scripts/prepare-usb.sh /dev/sdX
+set -euo pipefail
+DEV="${1:?usage: prepare-usb.sh /dev/sdX  (whole device, not a partition)}"
+[ "$(id -u)" -eq 0 ] || { echo "run as root"; exit 1; }
+[ -b "$DEV" ] || { echo "$DEV is not a block device"; exit 1; }
+ROOTDEV="$(findmnt -no SOURCE / | sed -E 's/p?[0-9]+$//')"
+BOOTDEV="$(findmnt -no SOURCE /boot/firmware 2>/dev/null | sed -E 's/p?[0-9]+$//')"
+case "$DEV" in "$ROOTDEV"|"$BOOTDEV") echo "REFUSING: $DEV holds the running system"; exit 1;; esac
+lsblk -nro TRAN "$DEV" | grep -q usb || { echo "REFUSING: $DEV is not a USB device"; exit 1; }
+lsblk -o NAME,SIZE,MODEL,TRAN,MOUNTPOINT "$DEV"
+read -rp "ERASE EVERYTHING on $DEV and format as exFAT 'ENVLOG'? type yes: " ok; [ "$ok" = yes ] || exit 1
+umount "${DEV}"* 2>/dev/null || true
+wipefs -a "$DEV"
+# Partition type must be "Microsoft basic data" or Windows hides the partition entirely.
+parted -s "$DEV" mklabel gpt mkpart ENVLOG 1MiB 100%
+sfdisk --part-type "$DEV" 1 EBD0A0A2-B9E5-4433-87C0-68B6B72699C7
+sleep 1; partprobe "$DEV" || true; sleep 1
+PART="$(lsblk -nrpo NAME "$DEV" | sed -n 2p)"
+mkfs.exfat -L ENVLOG "$PART"
+echo "Formatted $PART as exFAT, label ENVLOG. Serial: $(lsblk -nrdo SERIAL "$DEV" 2>/dev/null || echo n/a)"
+echo "Record the serial in docs/DEPLOYMENT_LOG.md."
+```
+
+### `scripts/update.sh`
+```bash
+#!/usr/bin/env bash
+# Run on the PI to apply a new release tarball copied to /home/logger with WinSCP (or scp).
+# Usage: sudo scripts/update.sh [path-to-tarball]   (default: newest envlogger-*.tar.gz in /home/logger)
+set -euo pipefail
+[ "$(id -u)" -eq 0 ] || { echo "run as root"; exit 1; }
+TAR="${1:-$(ls -t /home/logger/envlogger-*.tar.gz 2>/dev/null | head -1)}"; [ -n "$TAR" ] && [ -f "$TAR" ] || { echo "no tarball found (copy envlogger-x.y.z.tar.gz to /home/logger with WinSCP)"; exit 1; }
+if mount | grep -q ' / .*overlay'; then
+  echo "Root filesystem is read-only (overlay). Disable it first: raspi-config -> Performance -> Overlay FS -> No, reboot."; exit 1; fi
+STATE="$(PYTHONPATH=/opt/envlogger python3 -c 'import sys,json;from envlogger import control;print(control.call("/run/envlogger/control.sock","status",actor="update")["state"])' 2>/dev/null || echo UNKNOWN)"
+[ "$STATE" != "LOGGING" ] || { echo "Logger is LOGGING - stop it first (button or web UI)."; exit 1; }
+OLD="$(cat /opt/envlogger/VERSION 2>/dev/null || echo none)"
+systemctl stop envlogger-web envlogger
+rm -rf /opt/envlogger.new && mkdir -p /opt/envlogger.new
+tar xzf "$TAR" --strip-components=1 -C /opt/envlogger.new
+NEW="$(cat /opt/envlogger.new/VERSION)"
+mv /opt/envlogger "/opt/envlogger.prev-$OLD" && mv /opt/envlogger.new /opt/envlogger
+cd /opt/envlogger && ./scripts/install.sh
+systemctl restart envlogger envlogger-web nginx
+PYTHONPATH=/opt/envlogger python3 -m envlogger.audit /var/log/envlogger/audit.jsonl "update:$SUDO_USER" software_update "{\"from\":\"$OLD\",\"to\":\"$NEW\"}" >/dev/null
+echo "Updated $OLD -> $NEW. Previous copy kept at /opt/envlogger.prev-$OLD. Add a line to docs/DEPLOYMENT_LOG.md."
+```
+
+### `scripts/netcheck.sh`
+```bash
+#!/usr/bin/env bash
+# Network diagnosis for the fixed-IP setup. Run as root; paste the output when asking for help.
+echo "== interfaces"; ip -o link show | awk -F': ' '{print $2}' | tr '\n' ' '; echo
+echo "== addresses"; ip -4 -o addr show
+echo "== routes"; ip -4 route
+echo "== NetworkManager: $(systemctl is-active NetworkManager 2>/dev/null)   dhcpcd: $(systemctl is-active dhcpcd 2>/dev/null)   dnsmasq: $(systemctl is-active dnsmasq 2>/dev/null)   ssh: $(systemctl is-active ssh 2>/dev/null)"
+if command -v nmcli >/dev/null; then
+  echo "== NM devices"; nmcli device status
+  echo "== NM profiles"; nmcli -f NAME,UUID,TYPE,DEVICE,AUTOCONNECT,AUTOCONNECT-PRIORITY connection show
+  echo "== envlogger-eth0 profile"; nmcli -f connection.interface-name,ipv4.method,ipv4.addresses,connection.autoconnect connection show envlogger-eth0 2>&1
+  echo "== NM conf.d"; cat /etc/NetworkManager/conf.d/envlogger.conf 2>&1
+  echo "== keyfile perms"; ls -l /etc/NetworkManager/system-connections/ 2>&1
+  echo "== NM log (last boot, errors/warnings)"; journalctl -b -u NetworkManager -p warning --no-pager 2>/dev/null | tail -20
+fi
+[ -f /etc/dhcpcd.conf ] && { echo "== dhcpcd.conf tail"; tail -8 /etc/dhcpcd.conf; }
+echo "== nftables"; nft list ruleset 2>&1 | head -20
+echo "== install log tail"; tail -15 /var/log/envlogger/install.log 2>/dev/null
+```
+
+### `tools/retime.py`
+```python
+#!/usr/bin/env python3
+"""retime.py - apply the operator's noted wall-clock time(s) to a session recorded on a unit
+with no GPS/RTC (time_profile = sysclock). Runs on the laptop; needs only Python 3.8+.
+
+    python retime.py SESSION_DIR --start "2026-09-09 14:32:00" [--stop "2026-09-09 16:05:30"] [--tz +01:00]
+
+--start  wall-clock time the operator noted when pressing the RUN button (session start).
+--stop   optional: time noted at the STOP press. With both, the tool also corrects clock drift
+         linearly between the two points (Pi crystal drifts ~2-3 s/day).
+--tz     UTC offset of the noted times (default +00:00 = UTC). BST is +01:00.
+
+Original files are never modified. Output goes to SESSION_DIR/retimed/ with corrected
+`utc` and `unix_ns` columns, plus TIMING_CORRECTION.json describing the correction, and a
+manifest.sha256 for the corrected files.
+"""
+import argparse, csv, datetime as dt, hashlib, json, os, sys
+
+def parse_time(s, tz):
+    sign = -1 if tz.startswith("-") else 1
+    h, m = tz.lstrip("+-").split(":")
+    off = dt.timedelta(hours=int(h), minutes=int(m)) * sign
+    t = dt.datetime.strptime(s, "%Y-%m-%d %H:%M:%S").replace(tzinfo=dt.timezone(off))
+    return int(t.timestamp() * 1_000_000_000)
+
+def iso(ns):
+    return dt.datetime.fromtimestamp(ns // 1_000_000_000, dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S") + f".{ns % 1_000_000_000:09d}Z"
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("session"); ap.add_argument("--start", required=True); ap.add_argument("--stop")
+    ap.add_argument("--tz", default="+00:00"); ap.add_argument("--note", default="")
+    a = ap.parse_args()
+    meta = json.load(open(os.path.join(a.session, "meta.json")))
+    if meta.get("time_profile", "sysclock") != "sysclock":
+        print("This session has GPS time (time_profile=gps); retiming is not needed."); return 1
+    rec_start, rec_stop = meta["start_unix_ns"], meta.get("stop_unix_ns")
+    true_start = parse_time(a.start, a.tz)
+    offset_start = true_start - rec_start
+    scale = 1.0
+    if a.stop:
+        if not rec_stop: print("meta.json has no stop time; ignoring --stop"); a.stop = None
+        else:
+            true_stop = parse_time(a.stop, a.tz)
+            scale = (true_stop - true_start) / (rec_stop - rec_start)
+    def fix(ns):
+        return int(true_start + (ns - rec_start) * scale)
+    out = os.path.join(a.session, "retimed"); os.makedirs(out, exist_ok=True)
+    done = {}
+    for name in sorted(os.listdir(a.session)):
+        if not name.endswith(".csv"): continue
+        with open(os.path.join(a.session, name), newline="") as f, open(os.path.join(out, name), "w", newline="") as g:
+            r, w = csv.reader(f), csv.writer(g)
+            hdr = next(r); w.writerow(hdr)
+            cols = {h: i for i, h in enumerate(hdr)}
+            ns_cols = [i for h, i in cols.items() if h.startswith("unix_ns")]
+            utc_cols = [(cols[u], cols[u.replace("utc", "unix_ns")]) for u in cols if u.startswith("utc") and u.replace("utc", "unix_ns") in cols]
+            n = 0
+            for row in r:
+                for i in ns_cols:
+                    if row[i]: row[i] = str(fix(int(row[i])))
+                for ui, ni in utc_cols:
+                    if row[ni]: row[ui] = iso(int(row[ni]))
+                w.writerow(row); n += 1
+        done[name] = n
+    corr = {"session": os.path.basename(os.path.abspath(a.session)), "recorded_start_unix_ns": rec_start,
+            "recorded_stop_unix_ns": rec_stop, "operator_start": a.start, "operator_stop": a.stop, "tz": a.tz,
+            "offset_at_start_s": offset_start / 1e9, "drift_scale": scale,
+            "drift_ppm": (scale - 1) * 1e6 if a.stop else None,
+            "time_source_recorded": meta.get("time_at_start", {}).get("source"), "note": a.note,
+            "applied_utc": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"), "rows": done}
+    json.dump(corr, open(os.path.join(out, "TIMING_CORRECTION.json"), "w"), indent=2)
+    with open(os.path.join(out, "manifest.sha256"), "w") as m:
+        for name in sorted(os.listdir(out)):
+            if name == "manifest.sha256": continue
+            h = hashlib.sha256(open(os.path.join(out, name), "rb").read()).hexdigest(); m.write(f"{h}  {name}\n")
+    print(f"offset applied at start: {offset_start/1e9:+.1f} s" + (f", drift {corr['drift_ppm']:+.1f} ppm" if a.stop else ""))
+    print(f"corrected files in {out}: {', '.join(done)}")
+    return 0
+
+if __name__ == "__main__":
+    sys.exit(main())
+```
+
+### `config/envlogger.toml`
+```toml
+# Environmental Data Logger - static configuration
+# Installed to /etc/envlogger/envlogger.toml. Values here are defaults;
+# runtime-adjustable settings (see config.py RUNTIME_KEYS) are overlaid from
+# /var/lib/envlogger/settings.json, which the web UI writes via the daemon.
+
+[logging]
+auto_start_on_boot = false     # start a session as soon as USB + sensors are ready
+position_logging = false       # log lat/lon/alt/speed/track (time is ALWAYS logged)
+rotation_minutes = 60          # start new imu_NNN.csv every N minutes
+session_prefix = "SESSION"
+fsync_interval_s = 1.0
+
+[imu]
+enabled = true
+address = 0x68
+rate_hz = 500                  # 100 | 200 | 250 | 500 | 1000
+accel_range_g = 16             # 2 | 4 | 8 | 16
+gyro_range_dps = 2000          # 250 | 500 | 1000 | 2000
+shock_threshold_g = 4.0        # |a| magnitude that opens a shock event
+shock_window_ms = 20           # |a| is averaged over this window before comparing: 2 = single sample
+                               # (sensor-board impacts), 20 = "felt" shocks, 100 = whole-body events
+scale_correction = 1.0         # multiplies all accel readings; set by "Calibrate IMU at rest" so still = 1.00 g
+shock_debounce_ms = 100
+summary_interval_s = 1.0       # per-axis RMS/peak summary row cadence
+poll_interval_ms = 20          # FIFO drain cadence
+
+[env]
+interval_s = 1.0               # env.csv row cadence (DHT22 itself updates at most every 2 s)
+ds18b20_resolution_bits = 12   # 9..12 (12 = 0.0625 C, 750 ms conversion)
+
+[dht22]
+enabled = true                 # DHT22/AM2302 on a GPIO via the kernel dht11 driver
+gpio = 27                      # must match dtoverlay=dht11,gpiopin=<n> in system/config-envlogger.txt
+
+[env3]
+enabled = false                # M5Stack ENV III (SHT30 + QMP6988) - NOT fitted in this build
+sht30_address = 0x44
+qmp6988_address = 0x70
+sht30_heater = false
+
+[gps]
+# BUILD PROFILE. false = "sysclock" profile: no GPS HAT, no RTC; the Pi system clock is used and
+# the operator notes the wall-clock time at the run button (see docs/SOP_TIME.md). The installer
+# then skips gpsd/chrony/PPS. true = "gps" profile with the Uputronics HAT (GPS+PPS+RTC).
+enabled = false
+raw_ubx_logging = false        # copy raw UBX/NMEA stream to session (post-processing)
+gpsd_host = "127.0.0.1"
+gpsd_port = 2947
+
+[gpio]
+button = 17
+# Four discrete LEDs, each: GPIO -> 330 R -> LED anode, cathode -> GND (active high).
+led_red = 22
+led_yellow = 23
+led_green = 24
+led_blue = 25
+led_active_high = true         # GPIO high = LED on (set false if wired GPIO -> cathode, anode -> 3V3)
+hold_time_s = 3.0
+
+[storage]
+mount_point = "/media/logger"
+min_free_mb = 200
+
+[health]
+interval_s = 10.0
+
+[control]
+socket = "/run/envlogger/control.sock"
+audit_log = "/var/log/envlogger/audit.jsonl"
+```
+
+### `system/99-envlogger-usb.rules`
+```
+# Auto-mount only a removable vfat/exfat partition labelled ENVLOG; ignore everything else.
+ACTION=="add", SUBSYSTEM=="block", ENV{ID_FS_LABEL}=="ENVLOG", ENV{ID_FS_TYPE}=="vfat|exfat", ENV{ID_BUS}=="usb", TAG+="systemd", ENV{SYSTEMD_WANTS}+="envlogger-usb.service"
+ACTION=="remove", SUBSYSTEM=="block", ENV{ID_FS_LABEL}=="ENVLOG", RUN+="/usr/bin/systemctl --no-block stop envlogger-usb.service"
+# Let the envlogger group set DS18B20 resolution
+SUBSYSTEM=="w1", ATTR{resolution}=="?*", RUN+="/bin/chgrp envlogger /sys%p/resolution", RUN+="/bin/chmod g+w /sys%p/resolution"
+```
+
+### `system/NetworkManager-envlogger.conf`
+```
+# /etc/NetworkManager/conf.d/envlogger.conf
+# Never auto-generate a "Wired connection 1" DHCP profile for any interface: the only Ethernet
+# profile allowed is envlogger-eth0 (static 192.168.7.1). Without this, a failed activation of
+# our profile silently falls back to DHCP.
+[main]
+no-auto-default=*
+dns=none
+
+[connectivity]
+enabled=false
+```
+
+### `system/chrony-envlogger.conf`
+```
+# /etc/chrony/conf.d/envlogger.conf - GPS + PPS disciplined time, RTC as fallback.
+# gpsd shares NMEA time via SHM 0; the kernel PPS device comes from the pps-gpio overlay.
+refclock SHM 0 refid GPS precision 1e-1 offset 0.0 delay 0.2 noselect
+refclock PPS /dev/pps0 lock GPS refid PPS precision 1e-7 prefer
+# Allow a large step in the first 3 updates (clock may be seconds off from RTC drift)
+makestep 1 3
+# Keep the RV-3028 RTC updated from the disciplined system clock
+rtcsync
+# Never act as a server; nothing else on the isolated network needs time from us
+port 0
+cmdport 323
+```
+
+### `system/config-envlogger-gps.txt`
+```
+# --- envlogger: Uputronics GPS/RTC HAT (gps profile only) ---------------------
+# Included from config.txt by install.sh when [gps] enabled = true.
+[all]
+# Uputronics GPS/RTC HAT: UART on GPIO14/15, PPS on GPIO18, RV-3028 RTC
+enable_uart=1
+dtoverlay=pps-gpio,gpiopin=18
+dtoverlay=i2c-rtc,rv3028,backup-switchover-mode=1
+```
+
+### `system/config-envlogger.txt`
+```
+# --- envlogger boot configuration --------------------------------------------
+# Installed to /boot/firmware/config.txt via the line:  include config-envlogger.txt
+# (install.sh copies this file next to config.txt and adds the include line once.)
+# Uses config.txt model filters so one file is correct on Pi 2B, 3B/3B+ and 4B.
+# GPS-HAT lines live in config-envlogger-gps.txt, included only for the gps profile.
+
+[all]
+# I2C bus 1 at 400 kHz: MPU6886 (0x68); gps profile adds GPS (0x42), RTC (0x52); ENV III would add 0x44/0x70
+dtparam=i2c_arm=on
+dtparam=i2c_arm_baudrate=400000
+
+# 1-Wire on GPIO4 for DS18B20 (4.7k pull-up to 3V3 required)
+dtoverlay=w1-gpio,gpiopin=4
+
+# DHT22 on GPIO27 via the kernel dht11 IIO driver (10k pull-up to 3V3 unless the module has one)
+dtoverlay=dht11,gpiopin=27
+
+# No HDMI audio needed in the field
+dtparam=audio=off
+
+# Pi 3 and Pi 4 have Bluetooth on the PL011 UART and onboard Wi-Fi: disable both so the
+# GPS gets the good UART and there are no radios. (Pi 2B has neither; filters skip this.)
+[pi3]
+dtoverlay=disable-bt
+dtoverlay=disable-wifi
+[pi4]
+dtoverlay=disable-bt
+dtoverlay=disable-wifi
+[all]
+```
+
+### `system/dhcpcd-envlogger.conf`
+```
+# Appended to /etc/dhcpcd.conf on images that still use dhcpcd instead of NetworkManager.
+interface @IFACE@
+static ip_address=192.168.7.1/24
+nogateway
+nohook resolv.conf
+```
+
+### `system/dnsmasq-envlogger.conf`
+```
+# /etc/dnsmasq.d/envlogger.conf - DHCP only, eth0 only, for a directly connected laptop.
+port=0                       # no DNS service
+bind-dynamic                 # tolerate eth0 coming up after dnsmasq
+interface=@IFACE@
+except-interface=lo
+dhcp-range=192.168.7.50,192.168.7.99,12h
+dhcp-option=3                # no default gateway (there is no upstream)
+dhcp-option=6                # no DNS servers
+dhcp-authoritative
+log-dhcp
+```
+
+### `system/envlogger-usb.service`
+```ini
+[Unit]
+Description=Mount the envlogger USB data drive (label ENVLOG) read-write for the envlogger group
+# Started by udev (SYSTEMD_WANTS) when a vfat/exfat partition labelled ENVLOG appears.
+DefaultDependencies=no
+After=local-fs.target
+StopWhenUnneeded=no
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStartPre=/usr/bin/mkdir -p /media/logger
+# Ownership (numeric ids filled in by install.sh) so the unprivileged daemon can write; noexec/nosuid/nodev so nothing on
+# the stick can ever be executed. No 'sync' flag - the daemon fsyncs every second itself.
+ExecStart=/usr/bin/mount -t auto -o uid=@UID@,gid=@GID@,umask=007,noexec,nosuid,nodev,noatime /dev/disk/by-label/ENVLOG /media/logger
+ExecStop=/usr/bin/umount /media/logger
+```
+
+### `system/envlogger-web.service`
+```ini
+[Unit]
+Description=envlogger web interface (gunicorn)
+After=envlogger.service network.target
+Requires=envlogger.service
+
+[Service]
+Type=simple
+User=envlogger-web
+Group=envlogger
+WorkingDirectory=/opt/envlogger
+Environment=PYTHONPATH=/opt/envlogger ENVLOGGER_HOME=/opt/envlogger
+ExecStart=/usr/bin/gunicorn --workers 2 --umask 007 --bind unix:/run/envlogger/web.sock envlogger.web.app:app
+Restart=on-failure
+RestartSec=3
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+ReadOnlyPaths=/media/logger
+ReadWritePaths=/run/envlogger
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target
+```
+
+### `system/envlogger.service`
+```ini
+[Unit]
+Description=Environmental data logger daemon
+Documentation=file:///opt/envlogger/docs/BUILD_GUIDE.md
+# Time sources (gps profile only; absent units are ignored) must be up before we log.
+# USB automount is handled by udev independently.
+After=local-fs.target gpsd.service chrony.service systemd-udev-settle.service
+
+[Service]
+Type=simple
+User=envlogger
+Group=envlogger
+SupplementaryGroups=i2c gpio dialout
+# lgpio creates its notification pipe (.lgd-nfy*) in the CWD, so this must be writable.
+WorkingDirectory=/var/lib/envlogger
+Environment=PYTHONUNBUFFERED=1 PYTHONPATH=/opt/envlogger
+ExecStart=/usr/bin/python3 -m envlogger.main
+Restart=on-failure
+RestartSec=3
+RuntimeDirectory=envlogger
+# envlogger-web (group) must be able to create its socket in /run/envlogger.
+# NB: systemd unit files do not allow trailing comments on a value line.
+RuntimeDirectoryMode=0770
+RuntimeDirectoryPreserve=yes
+StateDirectory=envlogger
+LogsDirectory=envlogger
+# Hardening. NoNewPrivileges is deliberately left off: the daemon uses sudo for the
+# fixed command list in /etc/sudoers.d/envlogger (unmount, hwclock, poweroff).
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=no
+ReadWritePaths=/media/logger /var/lib/envlogger /var/log/envlogger /sys/bus/w1/devices
+DeviceAllow=/dev/i2c-1 rw
+DeviceAllow=/dev/gpiochip0 rw
+DeviceAllow=/dev/gpiochip4 rw
+DeviceAllow=/dev/gpiomem rw
+DeviceAllow=/dev/vcio rw
+DeviceAllow=/dev/vcio_gencmd rw
+DevicePolicy=closed
+# No CapabilityBoundingSet= here: an empty set also strips the sudo helpers (date -s, mount,
+# poweroff, hwclock) of the capabilities they need. Privilege is limited by the sudoers whitelist.
+
+[Install]
+WantedBy=multi-user.target
+```
+
+### `system/eth0-static.nmconnection`
+```ini
+# /etc/NetworkManager/system-connections/envlogger-eth0.nmconnection  (mode 0600, owner root)
+# Plain static address, no DHCP client, no default route. A laptop plugged in directly gets
+# an address from the separate dnsmasq DHCP server (system/dnsmasq-envlogger.conf).
+[connection]
+id=envlogger-eth0
+uuid=5b1c9e2a-7f3d-4c8e-9a61-0e2f4d6b8c10
+type=ethernet
+interface-name=@IFACE@   # replaced by install.sh with the detected wired interface
+autoconnect=true
+autoconnect-priority=999
+
+[ethernet]
+
+[ipv4]
+method=manual
+address1=192.168.7.1/24
+never-default=true
+ignore-auto-dns=true
+ignore-auto-routes=true
+
+[ipv6]
+method=disabled
+```
+
+### `system/gpsd.default`
+```bash
+# /etc/default/gpsd
+START_DAEMON="true"
+DEVICES="/dev/ttyAMA0 /dev/pps0"
+# -n: poll receiver even with no clients (so chrony always has time)
+# -r: use PPS/time even without a fix (RTC-quality still better than nothing)
+GPSD_OPTIONS="-n -r"
+USBAUTO="false"
+```
+
+### `system/modules-envlogger.conf`
+```
+# /etc/modules-load.d/envlogger.conf - /dev/i2c-1 needs i2c-dev; 1-Wire modules come with the overlay
+i2c-dev
+```
+
+### `system/nftables.conf`
+```
+#!/usr/sbin/nft -f
+# /etc/nftables.conf - default deny. Only HTTPS (+80 redirect), SSH and DHCP on eth0.
+flush ruleset
+table inet filter {
+    chain input {
+        type filter hook input priority 0; policy drop;
+        iif lo accept
+        ct state established,related accept
+        ct state invalid drop
+        ip protocol icmp accept
+        iifname "@IFACE@" tcp dport { 22, 80, 443 } ct state new accept
+        iifname "@IFACE@" udp dport 67 accept
+    }
+    chain forward { type filter hook forward priority 0; policy drop; }
+    chain output  { type filter hook output priority 0; policy accept; }
+}
+```
+
+### `system/nginx-envlogger.conf`
+```
+# /etc/nginx/sites-available/envlogger  - TLS + basic auth in front of gunicorn
+server {
+    # Listen on all addresses: binding 192.168.7.1 explicitly makes nginx fail at boot if it
+    # starts before the address exists. nftables restricts who can reach it.
+    listen 443 ssl;
+    server_name envlogger;
+    ssl_certificate     /etc/envlogger/tls/cert.pem;
+    ssl_certificate_key /etc/envlogger/tls/key.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_prefer_server_ciphers on;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header X-Frame-Options DENY always;
+    client_max_body_size 64k;
+
+    auth_basic "envlogger";
+    auth_basic_user_file /etc/envlogger/htpasswd;
+
+    location / {
+        proxy_pass http://unix:/run/envlogger/web.sock;
+        proxy_set_header X-Remote-User $remote_user;
+        proxy_set_header Host $host;
+        proxy_read_timeout 60s;
+    }
+}
+server {
+    listen 80;
+    return 301 https://$host$request_uri;
+}
+```
+
+### `system/sshd-envlogger.conf`
+```
+# /etc/ssh/sshd_config.d/envlogger.conf
+# Password login is allowed for the 'logger' account (operational simplicity; the unit lives on an
+# isolated point-to-point link). Root login and forwarding stay off. Use a strong password.
+# No ListenAddress here on purpose: sshd must start whatever address the Pi ends up with, so the
+# unit is always reachable for diagnosis. Reachability is limited by nftables instead.
+PasswordAuthentication yes
+PermitRootLogin no
+X11Forwarding no
+AllowTcpForwarding no
+MaxAuthTries 4
+```
+
+### `system/sudoers-envlogger`
+```
+# /etc/sudoers.d/envlogger - the ONLY privileged operations the daemon can perform.
+# Arguments are fixed; no wildcards. Keep in sync with envlogger/priv.py.
+Cmnd_Alias ENVLOG_USB     = /usr/bin/systemctl stop envlogger-usb.service
+Cmnd_Alias ENVLOG_POWER   = /usr/bin/systemctl poweroff
+Cmnd_Alias ENVLOG_RTC     = /usr/sbin/hwclock -r --utc, /usr/sbin/hwclock -w --utc
+Cmnd_Alias ENVLOG_CHRONY  = /usr/bin/chronyc makestep, /usr/bin/chronyc burst 4/4
+# sysclock profile: set the clock from the operator's laptop. The argument is a single
+# validated integer built by priv.set_clock(); nothing user-typed reaches this command line.
+Cmnd_Alias ENVLOG_CLOCK   = /usr/bin/date -u -s @[0-9]*, /usr/sbin/fake-hwclock save
+envlogger ALL=(root) NOPASSWD: ENVLOG_USB, ENVLOG_POWER, ENVLOG_RTC, ENVLOG_CHRONY, ENVLOG_CLOCK
+```
+
+### `system/sysctl-envlogger.conf`
+```
+# /etc/sysctl.d/90-envlogger.conf
+net.ipv4.ip_forward = 0
+net.ipv6.conf.all.disable_ipv6 = 1
+net.ipv6.conf.default.disable_ipv6 = 1
+net.ipv4.conf.all.accept_redirects = 0
+net.ipv4.conf.all.send_redirects = 0
+net.ipv4.conf.all.accept_source_route = 0
+kernel.kptr_restrict = 2
+kernel.dmesg_restrict = 1
+```
+

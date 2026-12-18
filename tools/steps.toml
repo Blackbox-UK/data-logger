@@ -1,0 +1,186 @@
+# Build/install steps and their dependencies. gen_build_guide.py topologically sorts these
+# and check_order.py verifies that scripts/install.sh runs its automated steps in an order
+# consistent with `requires`. manual = true steps are performed by a person.
+
+[[step]]
+id = "flash_os"
+phase = "1. Prepare"
+title = "Flash Raspberry Pi OS Lite (64-bit)"
+manual = true
+requires = []
+body = """
+Use Raspberry Pi Imager with **Raspberry Pi OS Lite, Bookworm or later** — the 64-bit image for a
+Pi 3B/3B+/4B (or Pi 2B v1.2), the **32-bit** image for a Pi 2B v1.1 (BCM2836, 32-bit only).
+In the OS customisation dialog: hostname `envlogger`, username **`logger`** (the guides, `deploy.sh`
+and `install.sh` assume this account) with a strong password, enable SSH with
+**password authentication**, leave Wi-Fi unconfigured.
+Boot the Pi once on a normal network (DHCP via Ethernet) and confirm you can SSH in.
+"""
+
+[[step]]
+id = "first_update"
+phase = "1. Prepare"
+title = "Update the OS while it still has internet"
+manual = true
+requires = ["flash_os"]
+body = """
+```
+sudo apt update && sudo apt full-upgrade -y && sudo reboot
+```
+This must happen **before** the static-IP and firewall steps, which remove internet access.
+"""
+
+[[step]]
+id = "hardware_assembly"
+phase = "2. Hardware"
+title = "Assemble the hardware"
+manual = true
+requires = []
+body = """
+Follow the wiring table and construction notes in the *Hardware* section of this guide.
+Do this with the Pi **powered off**. LEDs: long leg (anode) to the resistor and GPIO, short leg to GND.
+"""
+
+[[step]]
+id = "copy_repo"
+phase = "3. Software install"
+title = "Copy the release tarball to the Pi and run the installer"
+manual = true
+requires = ["first_update"]
+body = """
+With WinSCP, drag `envlogger-<version>.tar.gz` into `/home/logger`. Then in PuTTY:
+```
+sudo mkdir -p /opt/envlogger
+sudo tar xzf ~/envlogger-<version>.tar.gz --strip-components=1 -C /opt/envlogger
+cd /opt/envlogger && sudo ./scripts/install.sh
+```
+`install.sh` is idempotent and performs every automated step below in order, logging each
+to the audit trail. Run it again after any software update (or use `scripts/update.sh`).
+"""
+
+[[step]]
+id = "install_packages"
+phase = "3. Software install"
+title = "Install packages (apt)"
+requires = ["copy_repo"]
+body = "gpsd, gpsd-clients, chrony, pps-tools, i2c-tools, nginx-light, gunicorn, python3-flask, python3-smbus2, python3-gpiozero, python3-gps, python3-jinja2, exfatprogs, nftables, apache2-utils, rsync. `fake-hwclock` is removed because the HAT provides a real RTC."
+
+[[step]]
+id = "create_users"
+phase = "3. Software install"
+title = "Create service users and groups"
+requires = ["install_packages"]
+body = "`envlogger` (daemon; groups i2c, gpio, dialout) and `envlogger-web` (gunicorn; group envlogger). `www-data` joins group `envlogger` so nginx can reach the web socket. No login shells."
+
+[[step]]
+id = "install_app"
+phase = "3. Software install"
+title = "Install application files and default configuration"
+requires = ["create_users"]
+body = "Config to `/etc/envlogger/envlogger.toml` (not overwritten if present), state dir `/var/lib/envlogger`, log dir `/var/log/envlogger`, random web secret."
+
+[[step]]
+id = "boot_config"
+phase = "3. Software install"
+title = "Boot configuration (I2C, 1-Wire, radios off; UART/PPS/RTC for the gps profile)"
+requires = ["install_packages"]
+body = "Loads `i2c-dev` (`/etc/modules-load.d/envlogger.conf`, needed for `/dev/i2c-1`), copies `system/config-envlogger.txt` to `/boot/firmware/` and adds `include config-envlogger.txt` to `config.txt` (model filters handle Pi 2/3/4). Disables `hciuart`, `bluetooth` and `wpa_supplicant`. **gps profile only:** also installs `config-envlogger-gps.txt` (UART, PPS, RTC overlays) and removes `console=serial0,115200` from `cmdline.txt`."
+
+[[step]]
+id = "time_services"
+phase = "3. Software install"
+title = "Configure time services for the build profile"
+requires = ["boot_config", "install_packages"]
+body = "`systemd-timesyncd` is disabled in both profiles (no NTP on an isolated network). **gps profile:** gpsd reads `/dev/ttyAMA0` and `/dev/pps0`; chrony uses gpsd's SHM as a reference and PPS as the preferred lock; `rtcsync` keeps the RV-3028 written. **sysclock profile:** `fake-hwclock` is kept and enabled so the last-known time is restored at boot; the operator sets the clock from the web UI and notes the time at the run button (`docs/SOP_TIME.md`)."
+
+[[step]]
+id = "usb_automount"
+phase = "3. Software install"
+title = "USB drive automount"
+requires = ["create_users"]
+body = "udev rule + `envlogger-usb.service` mount a removable **vfat/exfat partition labelled `ENVLOG`** at `/media/logger` with `noexec,nosuid,nodev`. Any other stick is ignored."
+
+[[step]]
+id = "sudoers"
+phase = "3. Software install"
+title = "Privilege separation (sudoers whitelist)"
+requires = ["create_users"]
+body = "The daemon may run exactly: stop the USB mount unit, poweroff, hwclock read/write, chronyc makestep/burst. Validated with `visudo -c` before being installed."
+
+[[step]]
+id = "web"
+phase = "3. Software install"
+title = "Web interface: TLS certificate, password, nginx"
+requires = ["install_app"]
+body = "Generates a 10-year self-signed certificate for `envlogger` / 192.168.7.1, creates the htpasswd file (**you will be prompted for the web password**), installs the nginx site. Import `cert.pem` on your laptop to avoid browser warnings."
+
+[[step]]
+id = "systemd_enable"
+phase = "3. Software install"
+title = "Enable services in dependency order"
+requires = ["time_services", "usb_automount", "sudoers", "web"]
+body = "Enables `gpsd`, `chrony`, `envlogger`, `envlogger-web`, `nginx`, `nftables`. Startup order is enforced by unit dependencies (see *Service start-up order*)."
+
+[[step]]
+id = "network_static"
+phase = "3. Software install"
+title = "Fixed IP 192.168.7.1/24 on the wired interface, and DHCP for a directly connected laptop"
+requires = ["systemd_enable"]
+body = "Detects the wired interface (never assumes `eth0`), installs a static NetworkManager profile (`method=manual`, 192.168.7.1/24, no gateway), forbids NM from auto-creating any DHCP profile (`no-auto-default=*`), disables autoconnect on every other Ethernet profile, and runs `dnsmasq` as a DHCP-only server on eth0 so a laptop set to DHCP receives 192.168.7.50–99 (or set it manually to 192.168.7.2/24). Falls back to `/etc/dhcpcd.conf` on older images. **After reboot the Pi no longer has internet access**; later apt work needs a temporary DHCP profile (see troubleshooting)."
+
+[[step]]
+id = "firewall"
+phase = "3. Software install"
+title = "Firewall, sysctl hardening, SSH settings"
+requires = ["network_static"]
+body = "nftables default-deny: only 22/80/443 TCP and 67 UDP in on eth0. IPv6 and IP forwarding off. SSH: password login for `logger`, no root, listens on 192.168.7.1 only."
+
+[[step]]
+id = "reboot_verify"
+phase = "4. Commission"
+title = "Reboot and verify"
+manual = true
+requires = ["firewall", "hardware_assembly"]
+body = """
+Connect the laptop directly to the Ethernet port, then:
+```
+sudo reboot
+# from the laptop:
+ssh logger@192.168.7.1
+sudo /opt/envlogger/scripts/verify.sh
+```
+`verify.sh` checks I2C addresses, 1-Wire probes, the USB mount, all services and the firewall
+(plus PPS, gpsd and chrony on the gps profile). Then open **https://192.168.7.1/** and confirm
+the status page shows READY: green LED = time good, yellow = time not yet set/locked.
+"""
+
+[[step]]
+id = "readonly_root"
+phase = "4. Commission"
+title = "Make the SD card read-only (overlay filesystem)"
+manual = true
+requires = ["reboot_verify"]
+body = """
+Only once everything is verified. `sudo raspi-config` → Performance Options → Overlay File
+System → enable, and write-protect `/boot/firmware`. All logging goes to the USB stick, so
+an abrupt power loss on a vibration rig can no longer corrupt the OS.
+**Note:** settings changed from the web UI (`/var/lib/envlogger/settings.json`) and the audit
+log then live in RAM and are lost on reboot. For a deployment where those must persist,
+either disable the overlay while configuring, or leave the overlay off and rely on the
+ext4 journal. Record the choice in the change log.
+"""
+
+[[step]]
+id = "deploy_check"
+phase = "4. Commission"
+title = "Pre-deployment checklist"
+manual = true
+requires = ["readonly_root"]
+body = """
+1. Web UI → Settings: set **position logging** on/off as required for this deployment; set IMU rate and shock threshold.
+2. Web UI → Time: **gps** — confirm `GPS+PPS`, write system time to RTC, `save_to_flash` if receiver settings changed. **sysclock** — set the Pi clock from the laptop; print the run sheet from `docs/SOP_TIME.md`.
+3. Insert a freshly formatted stick (exFAT, label `ENVLOG`). Green LED should be steady.
+4. Short-press the button: blue heartbeat. Wait 30 s, press again: red+blue flash, then green+blue flash (safe to remove).
+5. Check the session on a laptop: `manifest.sha256` present, `sha256sum -c manifest.sha256` passes.
+6. Note firmware version, settings and stick serial in the change log.
+"""

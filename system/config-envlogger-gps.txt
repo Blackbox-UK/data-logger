@@ -1,0 +1,7 @@
+# --- envlogger: Uputronics GPS/RTC HAT (gps profile only) ---------------------
+# Included from config.txt by install.sh when [gps] enabled = true.
+[all]
+# Uputronics GPS/RTC HAT: UART on GPIO14/15, PPS on GPIO18, RV-3028 RTC
+enable_uart=1
+dtoverlay=pps-gpio,gpiopin=18
+dtoverlay=i2c-rtc,rv3028,backup-switchover-mode=1

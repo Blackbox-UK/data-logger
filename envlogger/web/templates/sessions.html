@@ -1,0 +1,6 @@
+{% extends "base.html" %}{% block body %}
+<h2>Sessions on USB drive</h2>
+{% if not rows %}<p class="muted">No sessions found (is a drive mounted?).</p>{% endif %}
+<table><tr><th>Session</th><th>Start</th><th>Stop</th><th>MB</th><th>Complete</th></tr>
+{% for r in rows %}<tr><td><a href="/sessions/{{ r.name }}">{{ r.name }}</a></td><td>{{ r.start }}</td><td>{{ r.stop }}</td><td>{{ r.size_mb }}</td><td>{{ "yes" if r.complete else "no" }}</td></tr>{% endfor %}</table>
+{% endblock %}

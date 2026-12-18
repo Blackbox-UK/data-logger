@@ -1,0 +1,15 @@
+[Unit]
+Description=Mount the envlogger USB data drive (label ENVLOG) read-write for the envlogger group
+# Started by udev (SYSTEMD_WANTS) when a vfat/exfat partition labelled ENVLOG appears.
+DefaultDependencies=no
+After=local-fs.target
+StopWhenUnneeded=no
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStartPre=/usr/bin/mkdir -p /media/logger
+# Ownership (numeric ids filled in by install.sh) so the unprivileged daemon can write; noexec/nosuid/nodev so nothing on
+# the stick can ever be executed. No 'sync' flag - the daemon fsyncs every second itself.
+ExecStart=/usr/bin/mount -t auto -o uid=@UID@,gid=@GID@,umask=007,noexec,nosuid,nodev,noatime /dev/disk/by-label/ENVLOG /media/logger
+ExecStop=/usr/bin/umount /media/logger

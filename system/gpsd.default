@@ -1,0 +1,7 @@
+# /etc/default/gpsd
+START_DAEMON="true"
+DEVICES="/dev/ttyAMA0 /dev/pps0"
+# -n: poll receiver even with no clients (so chrony always has time)
+# -r: use PPS/time even without a fix (RTC-quality still better than nothing)
+GPSD_OPTIONS="-n -r"
+USBAUTO="false"

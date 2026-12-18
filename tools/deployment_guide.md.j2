@@ -1,0 +1,311 @@
+# envlogger — Step-by-Step Deployment Guide
+
+**Firmware {{ version }}** · generated {{ generated }}. Companion to `BUILD_GUIDE.md` (design,
+pin-out, BOM, LED codes). This document is the *procedure*: follow it top to bottom on a
+bench with the laptop next to the Pi. Every script and configuration file it uses is
+printed in full in Appendix A, so the unit can be rebuilt from this document alone.
+Regenerated automatically by `tools/release.sh`; do not edit by hand.
+
+Time required: about 2 hours the first time, 30 minutes for later units.
+
+---
+
+## Part 0 — Before you start
+
+This guide assumes a **Windows laptop** using **WinSCP** for file transfer and **PuTTY** (bundled
+with WinSCP) for the command line. Linux/macOS users can use `scp`/`ssh` and the optional
+`scripts/deploy.sh` instead.
+
+**Install on the laptop**
+- Raspberry Pi Imager — https://www.raspberrypi.com/software/
+- WinSCP — https://winscp.net (during setup tick *Install PuTTY*).
+
+**Login**: SSH and WinSCP use the `logger` account's **password** (set in Raspberry Pi Imager). Pick a
+strong one — it is the only thing protecting the shell — and record it in your unit log.
+
+**Files to have in a folder on the laptop** (e.g. `Documents\envlogger\`)
+- `envlogger-{{ version }}.tar.gz` — the release tarball. Transfer it **as one file**; do not unpack it
+  on Windows (that loses Linux permissions and can change line endings).
+- This guide.
+
+**Build profile: `{{ profile }}`.** {% if profile == "sysclock" %}No GPS HAT, no RTC: timestamps are pinned by the operator's
+noted time at the RUN button — **print and follow `SOP_TIME.md` and its run sheet.** GPS steps
+below are marked *(gps profile only)* and can be skipped.{% else %}GPS HAT fitted.{% endif %}
+
+**This build**: Pi 3B+ · DS18B20 (GPIO4) · DHT22 (GPIO{{ cfg.dht22.gpio }}) · MPU6886 IMU (I2C) · button (GPIO{{ cfg.gpio.button }}) ·
+LEDs R/Y/G/B (GPIO{{ cfg.gpio.led_red }}–{{ cfg.gpio.led_blue }}). GPS HAT is a future addition; its pins stay free.
+
+**Supported boards**: Pi 4B (as designed), Pi 3B/3B+ (recommended for lower power and heat), Pi 2B
+(32-bit OS; keep `imu.rate_hz` ≤ 500). The boot configuration adapts to the model automatically.
+Not suitable: Zero/Zero 2 W and 3A+ (no Ethernet), Pi 1/B+ (too slow).
+
+**You also need**: the assembled hardware (Part 1), a network with DHCP and internet for the *first*
+boot only, a plain Ethernet lead, a microSD card (16 GB+, A1/A2) and one or two USB sticks.
+
+**Conventions**: `pi$` = type into the PuTTY window (logged in to the Pi). `→` = expected result.
+The Pi login account is always **`logger`**.
+
+**WinSCP session (create once, save as "envlogger")**
+- File protocol *SFTP*, host name `envlogger.local` (changes to `192.168.7.1` after Part 4),
+  port 22, user name `logger`, password (tick *Save password* if the laptop is yours alone).
+- *Advanced → Environment → Transfer*: set default transfer mode to **Binary**.
+- Save. The **Open session in PuTTY** button (Ctrl+P) on the WinSCP toolbar gives you the `pi$` window.
+
+---
+
+## Part 1 — Hardware assembly
+
+Work with the Pi **unpowered**. Tick each line.
+
+1. ☐ Fit a passive heatsink to the Pi 3B+ SoC (Pi 4: also RAM and USB controller).
+{% if profile == "gps" %}2. ☐ Fit the Samtec stacking header to the GPS HAT (pins pointing up, long tails down).
+3. ☐ Fit four 11 mm standoffs to the Pi, seat the HAT on the 40-pin header, screw down.
+4. ☐ Push the extra-tall 2×20 stacking header (or terminal-block HAT) onto the pins now
+   protruding from the GPS HAT. All sensor wiring goes to this top header.{% else %}2. ☐ (No GPS HAT in this profile.)
+3. ☐ Fit standoffs to the Pi for mounting in the enclosure.
+4. ☐ Fit a terminal-block breakout HAT (or 40-pin ribbon to a screw-terminal board) on the Pi's
+   header. All sensor wiring goes to it.{% endif %}
+5. ☐ Make the small breakout: 4.7 kΩ between GPIO4 (pin 7) and 3V3 (pin 1); four 330 Ω
+   resistors, one per LED; screw terminals for button and DS18B20.
+6. ☐ LEDs (discrete, long leg = anode): GPIO → 330 Ω → anode; all four cathodes → GND (pin 20).
+   Red GPIO{{ cfg.gpio.led_red }} (pin {{ pin(cfg.gpio.led_red) }}) · yellow GPIO{{ cfg.gpio.led_yellow }} (pin {{ pin(cfg.gpio.led_yellow) }}) · green GPIO{{ cfg.gpio.led_green }} (pin {{ pin(cfg.gpio.led_green) }}) · blue GPIO{{ cfg.gpio.led_blue }} (pin {{ pin(cfg.gpio.led_blue) }}).
+   Mount them in that order on the panel. A blue LED's forward voltage (~3 V) leaves little
+   headroom at 3.3 V — if it looks dim, use 150 Ω for the blue one only.
+7. ☐ Button: one side GPIO{{ cfg.gpio.button }} (pin {{ pin(cfg.gpio.button) }}), other side GND (pin 9). No resistor needed. Pin 1 is the
+   inner-row corner pin at the SD-card end; odd pins run along the inner row, so pin 9 and pin 11 are the
+   5th and 6th inner-row pins from that end, side by side. Test: press and `pinctrl get {{ cfg.gpio.button }}` reads `lo`.
+8. ☐ DS18B20: red → 3V3 (pin 1), black → GND (pin 6), yellow → GPIO4 (pin 7).
+9. ☐ IMU (Grove): red → 5V (pin 2/4), black → GND (pin 14), white (SDA) → GPIO2 (pin 3),
+   yellow (SCL) → GPIO3 (pin 5).{% if cfg.env3.enabled %} ENV III in parallel via the hub.{% endif %}
+9a. ☐ DHT22: VCC (+) → 3V3 (pin 1), GND (−) → GND (pin 25), DATA → GPIO{{ cfg.dht22.gpio }} (pin {{ pin(cfg.dht22.gpio) }}).
+   Bare 4-pin sensor: add 10 kΩ between DATA and 3V3 and leave the third pin unconnected.
+   3-pin module board: the pull-up is already fitted. Mount it outside the enclosure.
+10. ☐ {% if profile == "gps" %}Active GPS antenna to the HAT's SMA. Route the lead so it has sky view.{% else %}(No antenna.){% endif %}
+11. ☐ Do **not** connect anything to pins 8, 10, 12, 27, 28 (UART, PPS, HAT EEPROM — kept free for a future HAT).
+12. ☐ Enclosure: mount the stack, fit glands, panel RJ45 and USB couplers, LEDs and button
+    in the lid. IMU on a rigid plate to the test article; DHT22 outside the Pi's warm air.
+13. ☐ Visual check for shorts on the breakout; confirm no LED is wired to 5V.
+14. ☐ After Part 5, before closing the enclosure: `sudo i2cdetect -y 1` must show `68`. An empty
+    grid with the IMU powered almost always means the white/yellow (SDA/SCL) wires are swapped.
+
+---
+
+## Part 2 — Flash the SD card
+
+On the laptop, open **Raspberry Pi Imager**.
+
+1. Device: Raspberry Pi 3 (or your model). OS: *Raspberry Pi OS (other)* → **Raspberry Pi OS Lite (64-bit)** for a Pi 3B/3B+/4B
+   or Pi 2B v1.2; **Raspberry Pi OS Lite (32-bit)** for a Pi 2B v1.1 (check the board silkscreen).
+2. Storage: the microSD. Click Next → **Edit Settings**:
+   - General: hostname `envlogger`; username **`{{ pi_user }}`** (exactly this — the scripts and guides assume it) with a strong password;
+     locale/timezone **UTC**; leave Wi-Fi *unticked*.
+   - Services: Enable SSH → **Use password authentication**.
+   - Options: untick telemetry.
+3. Save, Yes, write, wait for verification. Eject.
+
+---
+
+## Part 3 — First boot on your normal network (internet needed)
+
+1. Insert the SD card, connect the Pi to the router with Ethernet, apply power. The status LED
+   does nothing yet (software not installed). Wait ~90 s.
+2. Open the saved **envlogger** session in WinSCP (host `envlogger.local`; if that name does not
+   resolve, look up the Pi's address in the router's DHCP table and use that). Accept the host key
+   once. You should see the empty home folder `/home/logger`.
+3. Press **Ctrl+P** (Open in PuTTY) and update the OS:
+   ```
+   pi$ sudo apt update && sudo apt full-upgrade -y && sudo reboot
+   ```
+   Wait for it to come back, SSH in again.
+
+---
+
+## Part 4 — Install the software
+
+1. **Transfer the tarball with WinSCP**: in the right-hand pane you are in `/home/logger`. Drag
+   `envlogger-{{ version }}.tar.gz` from the left pane (laptop) to the right pane. Transfer mode must be
+   *Binary* (WinSCP shows it in the transfer dialog). Wait for it to finish (~120 kB, instant).
+2. **Unpack and install** in the PuTTY window:
+   ```
+   pi$ sudo mkdir -p /opt/envlogger
+   pi$ sudo tar xzf ~/envlogger-{{ version }}.tar.gz --strip-components=1 -C /opt/envlogger
+   pi$ cd /opt/envlogger && sudo ./scripts/install.sh
+   ```
+   The installer prints a banner naming the wired interface and warning that the address becomes
+   192.168.7.1 after reboot. It keeps running and logs to `/var/log/envlogger/install.log` even
+   if the PuTTY window is closed or the connection drops, and ends with a *Install complete* box.
+   If you are **re-running** it, the web-username prompt is skipped (the login already exists).
+
+   What happens (all of it audited into `/var/log/envlogger/audit.jsonl`):
+
+| # | Step | What you see / do |
+|---|------|-------------------|
+{% for s in auto_steps -%}
+| {{ loop.index }} | `{{ s.id }}` — {{ s.title }} | {{ s.prompt }} |
+{% endfor %}
+
+Linux/macOS alternative: `./scripts/deploy.sh envlogger.local envlogger-{{ version }}.tar.gz` does
+steps 1–2 in one go over `scp`/`ssh`.
+
+→ ends with a boxed **Install complete (v{{ version }}). Now: sudo reboot** message. If you do not see it,
+read `/var/log/envlogger/install.log` — the last lines say which step failed and why.
+
+**Important:** from the next reboot the Pi has the fixed address **192.168.7.1** and no
+route to the internet. Disconnect it from the router.
+
+---
+
+## Part 5 — Reboot, connect directly, verify
+
+1. `pi$ sudo reboot`, unplug from the router, connect the Ethernet lead **directly between
+   laptop and Pi**. Set the laptop's Ethernet to DHCP (it receives an address in
+   192.168.7.50–99 from the Pi within ~30 s of the link coming up) or to 192.168.7.2/24 manually.
+2. Watch the LEDs on power-up: all four flash → then **yellow** (ready, {% if profile == "gps" %}RTC time only{% else %}clock not yet set from a laptop{% endif %}){% if profile == "gps" %} or
+   **green** (GPS lock already){% endif %} or **red ×1** (no USB stick — expected right now).
+3. In WinSCP, edit the saved session: host name → `192.168.7.1`, save, open it. Ctrl+P for
+   PuTTY, then run the checks:
+   ```
+   pi$ sudo /opt/envlogger/scripts/verify.sh
+   ```
+   → Every line `PASS`, except *USB drive mounted* (no stick yet){% if profile == "gps" %} and possibly *gpsd reporting* /
+   *chrony has sources* / *PPS pulses* until the receiver has a fix (indoors this can take
+   minutes; with no sky view it never will){% endif %}. Fix any other `FAIL` using Part 10 before continuing.
+{% if profile == "gps" %}4. Give the receiver sky view and re-run `verify.sh` after 5 minutes: PPS and gpsd lines should
+   now pass and `chronyc tracking` should show `Reference ID … (PPS)`.{% else %}4. The `INFO system clock now:` line shows the Pi's idea of the time — it will be wrong. That is
+   expected and is fixed in Part 7 step 3.{% endif %}
+
+---
+
+## Part 6 — Prepare the USB stick
+
+On Windows: plug the stick into the laptop, open *This PC*, right-click the drive → **Format…** →
+File system **exFAT**, Allocation unit size default, Volume label **ENVLOG** (capitals), Quick
+Format → Start. Note the stick's make/serial for the deployment log.
+
+Alternative on the Pi — also the right tool for a stick that already carries another layout (e.g. a
+bootable installer image with several partitions, which Windows' Format cannot clean up). `lsblk` first
+to identify the stick, e.g. `/dev/sda`; the SD card is `mmcblk0`:
+```
+pi$ sudo /opt/envlogger/scripts/prepare-usb.sh /dev/sda
+```
+
+Insert the stick: within 3 s the **green** (or yellow) LED should come on. `verify.sh` now passes the
+USB line. Record the stick serial in `docs/DEPLOYMENT_LOG.md`.
+
+---
+
+## Part 7 — Web interface first-time setup
+
+1. Browse to **https://192.168.7.1/**. Accept the self-signed certificate warning — or, once, use
+   WinSCP to copy `/etc/envlogger/tls/cert.pem` to the laptop, double-click it → *Install
+   Certificate* → Local Machine → *Trusted Root Certification Authorities*, so the warning goes away.
+   Log in with the web user/password you set in Part 4.
+2. **Status**: state READY, USB mounted, time source shown{% if profile == "gps" %}. If it says `RTC`, wait for a fix{% else %} (`SYSCLOCK-UNSET` until step 3){% endif %}.
+3. **Time**:
+{% if profile == "gps" %}   - When source shows `GPS+PPS`, click **Write system time to RTC**.
+   - Optional: choose a constellation preset (`gnss_gps_galileo_glonass` is a good default in
+     the UK), `rate_1hz`, then **save_to_flash** so the receiver remembers it.
+   - Confirm chrony offset is in the microsecond range.{% else %}   - First make sure the **laptop's** clock is right (Windows Settings → Time → *Sync now*).
+   - Click **Set Pi clock from this laptop's clock**. The message shows how far the Pi's clock
+     moved; source becomes `SYSCLOCK-SET` and the green LED replaces the yellow one. This is audited.
+   - Do this again whenever the unit has been powered off before a run. The run-sheet note at
+     the RUN button is still mandatory — see `SOP_TIME.md` (also under *Time SOP* in the web UI).{% endif %}
+4. **Settings** — set for this deployment (every change is audited):
+{% for k in runtime_keys -%}
+   - `{{ k }}` (default `{{ runtime_values[k] }}`)
+{% endfor %}
+   In particular set `imu.rate_hz` / `imu.shock_threshold_g` for the test{% if profile == "gps" %} and
+   `logging.position_logging` on/off{% else %} (`logging.position_logging` and `gps.raw_ubx_logging` only
+   matter once the GPS HAT is fitted){% endif %}. Changes are refused while logging.
+5. **Audit**: confirm *Chain check: N records verified* and that your setting changes appear
+   with your username.
+
+---
+
+## Part 8 — First logging test
+
+1. {% if profile == "sysclock" %}Look at a reference clock and **write the time down** (this is the SOP habit). {% endif %}Short-press the button → **blue heartbeat**. Tap the enclosure a few times.
+2. After 60 s short-press again{% if profile == "sysclock" %}, noting the time again{% endif %} → **red+blue flashing** (flushing/unmounting) then **green+blue flashing** (safe to remove).
+3. Pull the stick, open it on the laptop. In `{{ cfg.logging.session_prefix }}_<timestamp>/`:
+   - `meta.json` has `version`, `time_at_start.source`, `position_logging`.
+   - `imu_000.csv` has roughly `60 × imu.rate_hz` rows; `imu_summary.csv` 60 rows; `shocks.csv`
+     has your taps; `env.csv` 60 rows with `dht22_temp_c`, `dht22_rh_pct`, `imu_temp_c` and one
+     `ds18b20_<id>` column per probe (DHT22 values repeat every other row — it updates every 2 s);
+     `gps.csv` 60 rows; `health.csv` 6 rows.
+   - `sha256sum -c manifest.sha256` → all `OK` (Windows: `certutil -hashfile <file> SHA256`).
+{% if profile == "sysclock" %}   - Apply your noted times: `python tools\retime.py "<session folder>" --start "YYYY-MM-DD hh:mm:ss" --stop "…" --tz +01:00`
+     → prints the offset (should be near zero here, since you just set the clock) and writes `retimed/`.{% endif %}
+4. Reinsert the stick — green LED returns. Web UI → Sessions shows the run.
+5. Hold the button 3 s → all four LEDs steady → wait 20 s → remove power. Re-apply power and confirm it
+   returns to READY on its own. Add a line to `docs/DEPLOYMENT_LOG.md`.
+
+---
+
+## Part 9 — Optional: lock the SD card (read-only root)
+
+Do this last, only for units going onto a rig where power will be cut abruptly.
+```
+pi$ sudo raspi-config     # Performance Options → Overlay File System → Enable → also write-protect boot → reboot
+```
+Consequences: web-UI setting changes and the on-device audit log no longer survive a reboot
+(they live in RAM). Configure everything **before** enabling, and note "overlay on" in the
+deployment log. To update software later: disable the overlay, reboot, update, re-enable.
+
+---
+
+## Part 10 — Troubleshooting
+
+| Symptom | Check | Fix |
+|---|---|---|
+| No LED ever lights but `systemctl status envlogger` is running | `sudo journalctl -u envlogger -b | grep -i 'LEDS DISABLED\|Fallback'` | GPIO backend failed (should not happen since 0.5.6). Test: `cd /tmp && sudo -u envlogger python3 -c "from gpiozero import LED; import time; l=LED(22); l.on(); time.sleep(2)"` |
+| Button press does nothing (LED stays green) | Web UI *Start logging* works? `pinctrl get 17` reads `lo` while pressed? `journalctl -u envlogger -b \| grep -i button` | Web works + pin never goes `lo` → wiring: switch between pin 11 (GPIO17) and GND. Journal shows `BUTTON DISABLED` → GPIO problem |
+| No LED ever lights | `pi$ systemctl status envlogger` | LED polarity (long leg to the resistor/GPIO, short leg to GND); `journalctl -u envlogger -b` |
+| One LED never lights | swap it with a known-good one | That LED reversed or its resistor/GPIO wiring |
+| Red ×1 | `pi$ lsblk -f` shows stick but no mount | Label must be exactly `ENVLOG`, exFAT/FAT; `pi$ sudo systemctl start envlogger-usb` and read the error |
+| Red ×2 | `df -h /media/logger` | Stick full — copy off and reformat |
+| Red ×3, or journal says `/dev/i2c-1: No such file` | `ls /dev/i2c*`; `lsmod | grep i2c_dev` | `i2c-dev` module not loaded: `sudo modprobe i2c-dev`; the installer writes `/etc/modules-load.d/envlogger.conf` since 0.5.6 |
+| Red ×3 | `pi$ i2cdetect -y 1` | 0x68 missing: IMU Grove wiring (white=SDA, yellow=SCL), 5V on red |
+| DHT22 columns empty / `verify.sh` DHT22 FAIL | `ls /sys/bus/iio/devices/*/name`; `dmesg | grep dht` | Overlay not loaded (reboot after install), DATA on wrong pin, missing 10 kΩ pull-up, lead too long. Occasional single failed reads are normal |
+| Red ×4 | `dmesg | tail` | Stick I/O errors — replace stick |
+| No DS18B20 (`ls /sys/bus/w1/devices` empty) | pull-up fitted? `config-envlogger.txt` included? | Check `grep include /boot/firmware/config.txt`; 4.7 kΩ to 3V3 on GPIO4 |
+| Yellow LED stays on (sysclock profile) | Time page: *clock has NOT been set* | Set the clock from the laptop (Part 7). Logging still works; note the time on the run sheet |
+| Session times look hours/days wrong | `meta.json` → `time_at_start.source` = `SYSCLOCK-UNSET` | Expected without GPS: run `tools/retime.py` with the run-sheet times |
+| No PPS (`ppstest /dev/pps0` silent) *(gps)* | receiver has no fix yet | Antenna outdoors; `gpsmon` shows sats. PPS only starts after a fix |
+| `gpsd` no data *(gps)* | `pi$ sudo systemctl status gpsd; ls -l /dev/ttyAMA0` | `cmdline.txt` still has `console=serial0`? `disable-bt` overlay applied? Reboot after install |
+| chrony stays `RTC` *(gps)* | `chronyc sources -v` | Wait for PPS; `chronyc makestep` from the Time page once GPS is up |
+| Browser: 502 | `systemctl status envlogger-web` | Daemon socket missing → restart `envlogger` then `envlogger-web` |
+| Browser: can't connect | `ip -4 a` on Pi; laptop IP | Laptop must be 192.168.7.x; firewall allows 443 only on the wired interface |
+| WinSCP: *Access denied* | Username `logger`, password as set in Imager | Caps lock / keyboard layout; after 4 failed tries the connection drops — reconnect |
+| WinSCP can't find `envlogger.local` | router DHCP table | Use the IP address instead; mDNS needs Bonjour on Windows (installing iTunes/Bonjour Print Services provides it) |
+| Forgotten password | — | Mount the SD card's boot partition on the laptop and create `userconf.txt` per the Raspberry Pi docs, or re-flash (15 minutes; no data lives on the card) |
+| Pi still gets a DHCP address after reboot | Find it on the router, log in, `pi$ sudo /opt/envlogger/scripts/netcheck.sh` (interface name, profiles, NM errors, install log) | `sudo nmcli con up envlogger-eth0`; check `/etc/NetworkManager/conf.d/envlogger.conf` exists; `journalctl -b -u NetworkManager` for the activation error; `verify.sh` lists any other profile that still autoconnects |
+| Install stopped / session dropped part-way | `pi$ tail -40 /var/log/envlogger/install.log` | Since 0.5.4 the installer survives a disconnect; just re-run it — every step is safe to repeat |
+| Image uses dhcpcd, not NetworkManager (`systemctl status dhcpcd` active) | — | `install.sh` writes `/etc/dhcpcd.conf` instead; check the `# envlogger static` block is there |
+| Windows doesn't show the stick (Pi mounts it fine) | `sudo sfdisk -l /dev/sda` type is *Linux filesystem* | `sudo sfdisk --part-type /dev/sda 1 EBD0A0A2-B9E5-4433-87C0-68B6B72699C7` (Microsoft basic data); `prepare-usb.sh` does this since 0.5.10 |
+| Laptop gets no address (169.254.x.x) | `pi$ systemctl status dnsmasq; journalctl -u dnsmasq` | Set the laptop to 192.168.7.2/24 manually as a workaround; dnsmasq needs eth0 link up and port 67 open in nftables |
+| Need internet for apt | — | Plug into the router and: `pi$ sudo nmcli con add type ethernet ifname eth0 con-name tmp-dhcp ipv4.method auto && sudo nmcli con up tmp-dhcp`; afterwards `sudo nmcli con delete tmp-dhcp` and reboot |
+
+---
+
+## Part 11 — Updating a unit to a new release
+
+1. WinSCP (session `192.168.7.1`): drag the new `envlogger-<new>.tar.gz` into `/home/logger`.
+2. PuTTY:
+   ```
+   pi$ sudo /opt/envlogger/scripts/update.sh ~/envlogger-<new>.tar.gz
+   ```
+`update.sh` refuses while logging or while the overlay is enabled, keeps the previous version
+in `/opt/envlogger.prev-<old>`, re-runs the installer and writes a `software_update` audit record.
+Re-run `verify.sh` afterwards. Read the new release's `CHANGELOG.md` section first for any
+manual steps.
+
+---
+
+## Appendix A — Every script and configuration file (v{{ version }})
+
+{% for path, content in files %}
+### `{{ path }}`
+```{{ lang(path) }}
+{{ content }}
+```
+{% endfor %}

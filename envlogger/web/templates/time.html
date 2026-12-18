@@ -1,0 +1,30 @@
+{% extends "base.html" %}{% block body %}
+<h2>Time synchronisation</h2>
+{% if not ts.chrony %}
+<div class="card"><h3>No GPS/RTC on this build — Pi system clock</h3>
+<p>Source: <b>{{ ts.source }}</b>. {% if ts.clock_set_this_boot %}The clock was set from a laptop since power-up.{% else %}<span class="err">The clock has NOT been set since power-up</span>: it was restored from the last saved value and is wrong by the time the unit was off.{% endif %}</p>
+<p>Pi time now: <code>{{ ts.system_time }}</code></p>
+<form method="post" action="/time/action" id="setclock"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="set_clock"><input type="hidden" name="epoch_s" id="epoch_s" value="">
+<button class="go">Set Pi clock from this laptop's clock</button></form>
+<p class="muted">Make sure the laptop's own clock is correct (Windows: Settings → Time → Sync now) before pressing. Either way, follow <a href="/docs/sop-time">the time SOP</a>: note the wall-clock time when you press the run button.</p>
+<script src="{{ url_for('static', filename='setclock.js') }}"></script></div>
+{% endif %}
+<div class="card"><p>Source: <b>{{ ts.source }}</b> &middot; system {{ ts.system_time }} &middot; PPS device {{ ts.pps_device }} &middot; RTC device {{ ts.rtc_device }}</p>
+<p>RTC (RV-3028): <code>{{ ts.rtc }}</code></p>
+{% if ts.tracking %}<table><tr><th>ref</th><th>stratum</th><th>offset s</th><th>rms s</th><th>freq ppm</th><th>skew ppm</th><th>leap</th></tr>
+<tr><td>{{ ts.tracking.ref_id }}</td><td>{{ ts.tracking.stratum }}</td><td>{{ ts.tracking.offset_s }}</td><td>{{ ts.tracking.rms_offset_s }}</td>
+<td>{{ ts.tracking.freq_ppm }}</td><td>{{ ts.tracking.skew_ppm }}</td><td>{{ ts.tracking.leap_status }}</td></tr></table>{% endif %}
+{% if ts.sources %}<h3>chrony sources</h3><table><tr><th>mode</th><th>state</th><th>name</th><th>reach</th><th>last rx</th><th>offset s</th></tr>
+{% for s in ts.sources %}<tr><td>{{ s.mode }}</td><td>{{ s.state }}</td><td>{{ s.name }}</td><td>{{ s.reach }}</td><td>{{ s.last_rx }}</td><td>{{ s.offset_s }}</td></tr>{% endfor %}</table>{% endif %}
+</div>
+{% if ts.chrony %}<h3>Time actions</h3>
+<section class="actions">
+{% for a,l in [("chrony_makestep","Step clock to GPS now"),("chrony_burst","Burst-poll sources"),("rtc_write","Write system time to RTC")] %}
+<form method="post" action="/time/action"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="{{ a }}"><button>{{ l }}</button></form>{% endfor %}
+</section>
+<h3>u-blox receiver (via gpsd / ubxtool)</h3>
+<p class="muted">Receiver changes are refused while logging. Use <em>save_to_flash</em> after changing constellations or rate so settings survive power loss.</p>
+<section class="actions">
+{% for p in presets %}<form method="post" action="/time/action"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="ubx:{{ p }}"><button class="{{ 'danger' if p in ('coldstart',) else '' }}">{{ p }}</button></form>{% endfor %}
+</section>{% endif %}
+{% endblock %}
