@@ -3,7 +3,7 @@
 *envlogger 0.6.0 · Uputronics board V6.x · Pi 3B+. Bench, laptop attached, antenna with sky view.*
 
 ## 1. Mechanical
-1. Power off. Stack: **Pi → pass-through breakout (sensors, button, LEDs, OLED) → GPS HAT** on the
+1. Power off. Stack: **Pi → pass-through breakout (sensors, button, LEDs, TFT power) → GPS HAT** on the
    20 mm standoffs from the HAT box, logo up, LEDs visible. Mate the HAT with the header carrying
    the embossed **S**. Nothing else on pins 8, 10, 12 (UART and time pulse are now in use).
 2. Active 3 V antenna on the SMA.

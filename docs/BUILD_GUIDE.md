@@ -1,9 +1,9 @@
 # Environmental Data Logger — Build Guide
 
-**Firmware version 0.8.2** · generated 2026-12-18 20:42 UTC from repository state.
+**Firmware version 0.9.0** · generated 2026-12-18 22:02 UTC from repository state.
 This document is regenerated on every release by `tools/release.sh`; do not edit by hand.
 Ordering of install steps and service start-up was verified by `tools/check_order.py`
-(OK; install order: install_packages -> display_venv -> create_users -> install_app -> boot_config -> time_services -> usb_automount -> sudoers -> web -> systemd_enable -> network_static -> firewall; service order: envlogger-gpsconf.service -> envlogger-usb.service -> envlogger.service -> envlogger-web.service).
+(OK; install order: install_packages -> create_users -> install_app -> boot_config -> time_services -> usb_automount -> sudoers -> web -> systemd_enable -> network_static -> firewall; service order: envlogger-gpsconf.service -> envlogger-usb.service -> envlogger.service -> envlogger-web.service).
 
 **Build profile: `gps`** — Uputronics GPS/RTC HAT fitted; timestamps disciplined by GPS+PPS.
 
@@ -18,8 +18,7 @@ Ordering of install steps and service start-up was verified by `tools/check_orde
 | LEDs red / yellow / green / blue | yes | active high | 22/23/24/25 |
 | Uputronics GPS/RTC HAT | yes (MK2) | UART, PPS, I2C 0x42/0x52 | 14/15, 18 |
 | DS3231 RTC module (battery, CR2032) | yes | bit-banged I2C (0x68 — same as IMU, so own bus) | SDA 12 (32), SCL 13 (33) |
-| Rotary encoder (KY-040) — screen selector | yes | GPIO | CLK 16, DT 20, SW 21 |
-| 3.12" 256×64 OLED (SSD1322, 4-wire SPI) | yes | SPI0 | MOSI 10, SCLK 11, CS 8, DC 5, RST 6 |
+| BigTreeTech TFT43 V3.0 touch front panel (own firmware) | yes | USB-to-TTL adapter | `/dev/envlogger-tft` at 115200 baud; 5 V from pin 4; protocol in `TFT_PROTOCOL.md` |
 | M5Stack ENV III (SHT30 + QMP6988) | no (optional) | I2C 0x44/0x70 | 2/3 |
 
 ## 1. What it does
@@ -46,9 +45,7 @@ LEDs (red, yellow, green, blue), a web interface on a fixed IP for setup and dow
 | LED green | 24 | 18 | 330 Ω → green LED anode; cathode → GND |
 | LED blue | 25 | 22 | 330 Ω → blue LED anode; cathode → GND |
 | RTC SDA / SCL | 12 / 13 | 32 / 33 | DS3231 module, **3V3 supply**, its own pull-ups; charging diode removed for a CR2032 |
-| OLED SPI | 10 / 11 / 8 | 19 / 23 / 24 | MOSI / SCLK / CS (CE0) — SSD1322 module, **5 V supply, 3V3 logic**; links R5+R8 closed, R6+R7 open |
-| Encoder CLK / DT / SW | 16 / 20 / 21 | 36 / 38 / 40 | KY-040; turn = change screen, press = pin |
-| OLED DC / RST | 5 / 6 | 29 / 31 | data/command and reset |
+| TFT43 front panel | — | USB | USB-to-TTL adapter (3.3 V) to the panel's RS232 header; +5 V from pin 4, GND pin 39 |
 | Reserved | 0, 1 | 27, 28 | HAT ID EEPROM — leave unconnected |
 
 Four discrete LEDs, active high (`led_active_high = True`): GPIO high lights the LED. Order them
@@ -57,7 +54,7 @@ button **RUN / STOP — hold 3 s to shut down** and the USB socket **ENVLOG exFA
 
 ### 2.2 Construction sequence
 1. Fit heatsinks. Plug the **pass-through** terminal-block breakout (female below, male pins above)
-   onto the Pi; all sensor, button, LED and OLED wiring goes to its terminals.
+   onto the Pi; all sensor, button, LED and TFT power wiring goes to its terminals.
 2. Fit the 20 mm standoffs from the HAT box and seat the GPS HAT on the breakout's top pins using
    the header with the embossed S, logo up, LEDs and SMA visible. The HAT must not sit on any tall
    component; check ~8 mm clearance.
@@ -86,8 +83,8 @@ button **RUN / STOP — hold 3 s to shut down** and the USB socket **ENVLOG exFA
 | 4 | M5Stack 6-Axis IMU Unit (MPU6886) | I2C 0x68, Grove |
 | 5 | **MK2** Uputronics GPS/RTC Expansion Board (V6.x) | u-blox M8, RV-3028 RTC, PPS on GPIO18; stacks on the pass-through breakout with the 20 mm standoffs supplied. Needs #6 and #16 |
 | 5a | **MK2** DS3231 + AT24C32 RTC module (ZS-042 type) + CR2032 | Own bit-banged I2C bus on GPIO12/13 (0x68 clashes with the IMU). **Remove the charging diode** for a CR2032, or use a LIR2032. Years of holdover; the HAT's RV-3028 is left unused |
-| 5c | **MK2** Rotary encoder module, KY-040 type (CLK, DT, SW, +, GND), with knob | Display screen selector on GPIO16/20/21 | 1 |
-| 5b | **MK2** 3.12" 256×64 OLED module, SSD1322, 4-wire SPI (e.g. "M312-25664-16" type, NHD-3.12-25664UC, DM-OLED312-640) | 7 wires: **5 V**, GND, CLK, SDA, CS, DC, RES on its 16-pin header (1 GND, 2 VCC, 4 CLK, 5 SDA, 14 DC, 15 RES, 16 CS). Ships as 8080 parallel: re-solder links to R5+R8 closed / R6+R7 open for 4-wire SPI |
+| 5b | **MK2** BigTreeTech TFT43 V3.0 4.3" 480×272 touch panel (STM32F207, SSD1963, XPT2046) | Front panel, running the `envlogger-tft43` firmware flashed from its SD slot. Needs 5 V (pin 4), GND and the serial link via #5c. 4 wires total |
+| 5c | **MK2** USB-to-TTL serial cable, **3.3 V logic**: DSD TECH SH-U09G (FTDI FT232RNL, 1.8 m, 6 Dupont wires). Alternatives: FT232RL board on 3.3 V, CP2102, CH340 | Pi has no spare hardware UART (the HAT owns pins 8/10). Plugs into a Pi USB-A port; TXD/RXD/GND to the panel's "RS232" header (TTL, not RS-232). udev names it `/dev/envlogger-tft` | 1 |
 | 5a | *(optional, not fitted)* M5Stack ENV III Unit (SHT30 + QMP6988) | `[env3] enabled = true` adds humidity/pressure on I2C 0x44/0x70 |
 
 ## Extra parts needed
@@ -95,7 +92,7 @@ button **RUN / STOP — hold 3 s to shut down** and the USB socket **ENVLOG exFA
 |---|------|-----|-----|
 | 6 | **MK2** Active GPS antenna, 3 V, SMA (e.g. 28 dB, 5 m) | HAT has no onboard antenna | 1 |
 | 7 | Industrial / high-endurance USB flash drive, 32–128 GB | Log storage; formatted exFAT, label `ENVLOG`. Buy two so one is always ready | 2 |
-| 8 | **Pass-through** terminal-block breakout (female 2×20 below, male 2×20 above, screw terminals) | Sits between Pi and GPS HAT; carries sensors, button, LEDs, OLED | 1 |
+| 8 | **Pass-through** terminal-block breakout (female 2×20 below, male 2×20 above, screw terminals) | Sits between Pi and GPS HAT; carries sensors, button, LEDs, TFT 5 V | 1 |
 | 9 | Grove → female-Dupont/breakout cable | IMU to the header | 1 (2 + hub if ENV III fitted) |
 | 10 | Discrete 5 mm LEDs: red, yellow, green, blue + four panel-mount holders | Status (fit in that order) | 4 |
 | 11 | Resistors 330 Ω (×4; 150 Ω for the blue if dim), 4.7 kΩ (×1 if not in kit), 10 kΩ (×1 if DHT22 is a bare sensor) | LED current limit; 1-Wire and DHT22 pull-ups | 6 |
@@ -145,7 +142,7 @@ This must happen **before** the static-IP and firewall steps, which remove inter
 *Phase: 2. Hardware*
 
 Follow the wiring table and construction notes in the *Hardware* section of this guide.
-MK2 stack: Pi → pass-through breakout (sensors, button, LEDs, OLED) → GPS HAT on 20 mm standoffs.
+MK2 stack: Pi → pass-through breakout (sensors, button, LEDs, TFT 5 V) → GPS HAT on 20 mm standoffs.
 Do this with the Pi **powered off**. LEDs: long leg (anode) to the resistor and GPIO, short leg to GND.
 
 
@@ -165,64 +162,59 @@ to the audit trail. Run it again after any software update (or use `scripts/upda
 ### 3.5 Install packages (apt) **(automated: `step_install_packages`)**
 *Phase: 3. Software install · requires: copy_repo*
 
-gpsd, gpsd-clients, chrony, pps-tools, i2c-tools, nginx-light, gunicorn, python3-flask, python3-smbus2, python3-gpiozero, python3-gps, python3-jinja2, exfatprogs, nftables, apache2-utils, rsync. `fake-hwclock` is removed because the HAT provides a real RTC.
+gpsd, gpsd-clients, chrony, pps-tools, i2c-tools, nginx-light, gunicorn, python3-flask, python3-smbus2, python3-gpiozero, python3-gps, python3-jinja2, python3-serial, exfatprogs, nftables, apache2-utils, rsync. `fake-hwclock` is removed because the HAT provides a real RTC.
 
-### 3.6 Python venv for the OLED driver (luma.oled) **(automated: `step_display_venv`)**
-*Phase: 3. Software install · requires: install_packages*
-
-`luma.oled` is not in Debian, so it goes into `/opt/envlogger-venv` (created with system site-packages visible, so Debian's smbus2/gpiozero/PIL/spidev are still used). The daemon runs from this venv; gpsconf and the web app use the system Python. Needs internet once; if it fails the daemon runs without the display and reports E55.
-
-### 3.7 Create service users and groups **(automated: `step_create_users`)**
+### 3.6 Create service users and groups **(automated: `step_create_users`)**
 *Phase: 3. Software install · requires: install_packages*
 
 `envlogger` (daemon; groups i2c, gpio, dialout) and `envlogger-web` (gunicorn; group envlogger). `www-data` joins group `envlogger` so nginx can reach the web socket. No login shells.
 
-### 3.8 Install application files and default configuration **(automated: `step_install_app`)**
+### 3.7 Install application files and default configuration **(automated: `step_install_app`)**
 *Phase: 3. Software install · requires: create_users*
 
 Config to `/etc/envlogger/envlogger.toml` (not overwritten if present), state dir `/var/lib/envlogger`, log dir `/var/log/envlogger`, random web secret.
 
-### 3.9 Boot configuration (I2C, 1-Wire, radios off; UART/PPS/RTC for the gps profile) **(automated: `step_boot_config`)**
+### 3.8 Boot configuration (I2C, 1-Wire, radios off; UART/PPS/RTC for the gps profile) **(automated: `step_boot_config`)**
 *Phase: 3. Software install · requires: install_packages*
 
 Loads `i2c-dev` (`/etc/modules-load.d/envlogger.conf`, needed for `/dev/i2c-1`), copies `system/config-envlogger.txt` to `/boot/firmware/` and adds `include config-envlogger.txt` to `config.txt` (model filters handle Pi 2/3/4). Disables `hciuart`, `bluetooth` and `wpa_supplicant`. **gps profile only:** also installs `config-envlogger-gps.txt` (UART, PPS, RTC overlays) and removes `console=serial0,115200` from `cmdline.txt`.
 
-### 3.10 Configure time services for the build profile **(automated: `step_time_services`)**
+### 3.9 Configure time services for the build profile **(automated: `step_time_services`)**
 *Phase: 3. Software install · requires: boot_config, install_packages*
 
 `systemd-timesyncd` is disabled in both profiles (no NTP on an isolated network). **gps profile:** gpsd reads `/dev/ttyAMA0` and `/dev/pps0`; chrony uses gpsd's SHM as a reference and PPS as the preferred lock; `rtcsync` keeps the RV-3028 written. **sysclock profile:** `fake-hwclock` is kept and enabled so the last-known time is restored at boot; the operator sets the clock from the web UI and notes the time at the run button (`docs/SOP_TIME.md`).
 
-### 3.11 USB drive automount **(automated: `step_usb_automount`)**
+### 3.10 USB drive automount **(automated: `step_usb_automount`)**
 *Phase: 3. Software install · requires: create_users*
 
 udev rule + `envlogger-usb.service` mount a removable **vfat/exfat partition labelled `ENVLOG`** at `/media/logger` with `noexec,nosuid,nodev`. Any other stick is ignored.
 
-### 3.12 Privilege separation (sudoers whitelist) **(automated: `step_sudoers`)**
+### 3.11 Privilege separation (sudoers whitelist) **(automated: `step_sudoers`)**
 *Phase: 3. Software install · requires: create_users*
 
 The daemon may run exactly: stop the USB mount unit, poweroff, hwclock read/write, chronyc makestep/burst. Validated with `visudo -c` before being installed.
 
-### 3.13 Web interface: TLS certificate, password, nginx **(automated: `step_web`)**
+### 3.12 Web interface: TLS certificate, password, nginx **(automated: `step_web`)**
 *Phase: 3. Software install · requires: install_app*
 
 Generates a 10-year self-signed certificate for `envlogger` / 192.168.7.1, creates the htpasswd file (**you will be prompted for the web password**), installs the nginx site. Import `cert.pem` on your laptop to avoid browser warnings.
 
-### 3.14 Enable services in dependency order **(automated: `step_systemd_enable`)**
+### 3.13 Enable services in dependency order **(automated: `step_systemd_enable`)**
 *Phase: 3. Software install · requires: time_services, usb_automount, sudoers, web*
 
 Enables `gpsd`, `chrony`, `envlogger`, `envlogger-web`, `nginx`, `nftables`. Startup order is enforced by unit dependencies (see *Service start-up order*).
 
-### 3.15 Fixed IP 192.168.7.1/24 on the wired interface, and DHCP for a directly connected laptop **(automated: `step_network_static`)**
+### 3.14 Fixed IP 192.168.7.1/24 on the wired interface, and DHCP for a directly connected laptop **(automated: `step_network_static`)**
 *Phase: 3. Software install · requires: systemd_enable*
 
 Detects the wired interface (never assumes `eth0`), installs a static NetworkManager profile (`method=manual`, 192.168.7.1/24, no gateway), forbids NM from auto-creating any DHCP profile (`no-auto-default=*`), disables autoconnect on every other Ethernet profile, and runs `dnsmasq` as a DHCP-only server on eth0 so a laptop set to DHCP receives 192.168.7.50–99 (or set it manually to 192.168.7.2/24). Falls back to `/etc/dhcpcd.conf` on older images. **After reboot the Pi no longer has internet access**; later apt work needs a temporary DHCP profile (see troubleshooting).
 
-### 3.16 Firewall, sysctl hardening, SSH settings **(automated: `step_firewall`)**
+### 3.15 Firewall, sysctl hardening, SSH settings **(automated: `step_firewall`)**
 *Phase: 3. Software install · requires: network_static*
 
 nftables default-deny: only 22/80/443 TCP and 67 UDP in on eth0. IPv6 and IP forwarding off. SSH: password login for `logger`, no root, listens on 192.168.7.1 only.
 
-### 3.17 Reboot and verify **(manual)**
+### 3.16 Reboot and verify **(manual)**
 *Phase: 4. Commission · requires: firewall, hardware_assembly*
 
 Connect the laptop directly to the Ethernet port, then:
@@ -239,7 +231,7 @@ On the gps profile also open the **GPS** page: fix 3D, Corrections DGPS/SBAS, PP
 `docs/GPS_FIRST_BOOT.md` for the expected timings.
 
 
-### 3.18 Make the SD card read-only (overlay filesystem) **(manual)**
+### 3.17 Make the SD card read-only (overlay filesystem) **(manual)**
 *Phase: 4. Commission · requires: reboot_verify*
 
 Only once everything is verified. `sudo raspi-config` → Performance Options → Overlay File
@@ -251,7 +243,7 @@ either disable the overlay while configuring, or leave the overlay off and rely 
 ext4 journal. Record the choice in the change log.
 
 
-### 3.19 Pre-deployment checklist **(manual)**
+### 3.18 Pre-deployment checklist **(manual)**
 *Phase: 4. Commission · requires: readonly_root*
 
 1. Web UI → Settings: set **position logging** on/off as required for this deployment; set IMU rate and shock threshold.
@@ -310,7 +302,7 @@ READY (green LED if time is good, yellow if not) → if
 | Red + blue flashing together | Stopping: flushing files, writing manifest, unmounting — do not pull the stick |
 | Green + blue flashing together | USB unmounted — safe to remove |
 | All four steady | Shutting down — wait 20 s, then remove power |
-| Red steady | A fault is active — read the code on the OLED or the web **Faults** page (`FAULT_CODES.md`) |
+| Red steady | A fault is active — read the code on the front panel or the web **Faults** page (`FAULT_CODES.md`) |
 | Red slow blink | Internal error before the fault registry started — check `journalctl -u envlogger` |
 
 ### 5.2 Button
@@ -392,7 +384,19 @@ ODR period relative to each other.
   visible in the web UI, verifiable with `python3 -m envlogger.audit <file> verify`).
 
 ## 7. Changelog (this release)
-## [0.8.2] - 2026-12-18
+## [0.9.0] - 2026-12-18
 ### Changed
-- USB screen and LOGGING header text fitted to 256 px (hours-left wording, session line, short
-  time-source labels UNSET/BROWSER).
+- **Front panel is now a BigTreeTech TFT43 V3.0 touch screen** running envlogger's own firmware
+  (separate repository `envlogger-tft43`), replacing the SSD1322 OLED and KY-040 encoder. The daemon
+  publishes newline-delimited JSON over a USB-to-TTL adapter (`/dev/envlogger-tft`, 115200) and
+  accepts `start`/`stop`/`shutdown` from the panel, audited as actor `tft`. Contract: `docs/TFT_PROTOCOL.md` (proto 1).
+- `[display]` config is now `type/port/baud`; `[encoder]` removed. `envlogger/display.py` and
+  `envlogger/encoder.py` replaced by `envlogger/tft.py`.
+- E55 is now **DISPLAY LINK DOWN** (WARN): adapter missing, port error or no ping from the panel for 10 s.
+- The daemon runs on the system Python again: `/opt/envlogger-venv`, luma.oled, python3-pil,
+  python3-spidev and the `spi` group are gone; `python3-serial` added. SPI0 and GPIO 5/6/16/20/21 freed.
+- udev names FTDI (0403:6001, incl. FT232RNL), CP210x and CH340 adapters `/dev/envlogger-tft`;
+  `envlogger.service` allows `char-ttyUSB`/`char-ttyACM` instead of spidev.
+- Wiring guide §3.7, BOM (5b/5c), SOP §1.2, build/deployment guides, README regenerated for the TFT43 +
+  DSD TECH SH-U09G cable (VCC wire left unconnected; panel fed from pin 4).
+- `check_order.py`: SPI leftovers refused; display port must have a udev SYMLINK rule.

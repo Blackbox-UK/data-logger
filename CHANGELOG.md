@@ -8,6 +8,23 @@ Operational change log (deployments, firmware versions, settings used, sticks) b
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-18
+### Changed
+- **Front panel is now a BigTreeTech TFT43 V3.0 touch screen** running envlogger's own firmware
+  (separate repository `envlogger-tft43`), replacing the SSD1322 OLED and KY-040 encoder. The daemon
+  publishes newline-delimited JSON over a USB-to-TTL adapter (`/dev/envlogger-tft`, 115200) and
+  accepts `start`/`stop`/`shutdown` from the panel, audited as actor `tft`. Contract: `docs/TFT_PROTOCOL.md` (proto 1).
+- `[display]` config is now `type/port/baud`; `[encoder]` removed. `envlogger/display.py` and
+  `envlogger/encoder.py` replaced by `envlogger/tft.py`.
+- E55 is now **DISPLAY LINK DOWN** (WARN): adapter missing, port error or no ping from the panel for 10 s.
+- The daemon runs on the system Python again: `/opt/envlogger-venv`, luma.oled, python3-pil,
+  python3-spidev and the `spi` group are gone; `python3-serial` added. SPI0 and GPIO 5/6/16/20/21 freed.
+- udev names FTDI (0403:6001, incl. FT232RNL), CP210x and CH340 adapters `/dev/envlogger-tft`;
+  `envlogger.service` allows `char-ttyUSB`/`char-ttyACM` instead of spidev.
+- Wiring guide §3.7, BOM (5b/5c), SOP §1.2, build/deployment guides, README regenerated for the TFT43 +
+  DSD TECH SH-U09G cable (VCC wire left unconnected; panel fed from pin 4).
+- `check_order.py`: SPI leftovers refused; display port must have a udev SYMLINK rule.
+
 ## [0.8.2] - 2026-12-18
 ### Changed
 - USB screen and LOGGING header text fitted to 256 px (hours-left wording, session line, short

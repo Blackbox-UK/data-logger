@@ -64,18 +64,10 @@ sda_gpio = 12                  # pin 32
 scl_gpio = 13                  # pin 33
 
 [display]
-enabled = true                 # 3.12" 256x64 SSD1322 OLED on SPI0 (MK2). 4-wire SPI links R5+R8.
-spi_port = 0
-spi_device = 0                 # CE0 = GPIO8 (pin 24)
-gpio_dc = 5                    # pin 29
-gpio_rst = 6                   # pin 31
-dim_after_s = 300
-
-[encoder]
-enabled = true                 # KY-040 rotary encoder: turn = next/previous screen, press = pin screen
-gpio_clk = 16                  # pin 36 (A)
-gpio_dt = 20                   # pin 38 (B)
-gpio_sw = 21                   # pin 40 (push)
+enabled = true                 # BigTreeTech TFT43 V3.0 touch panel running envlogger-tft43 firmware (MK2)
+type = "tft43"
+port = "/dev/envlogger-tft"    # udev symlink for the USB-to-TTL adapter (99-envlogger-usb.rules)
+baud = 115200                  # 8N1; protocol in docs/TFT_PROTOCOL.md
 
 [gpio]
 button = 17

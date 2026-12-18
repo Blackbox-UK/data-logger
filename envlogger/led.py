@@ -20,7 +20,7 @@ PATTERNS = {
     "stopping":      [("magenta", 0.2), ("off", 0.2)],               # red+blue flash: flushing/unmounting
     "safe_remove":   [("cyan", 0.5), ("off", 0.5)],                  # green+blue flash: safe to pull the stick
     "shutdown":      [("white", 1.0)],                               # all four steady
-    # Any FAULT-class code active: red steady. The code itself is on the OLED / web Faults page.
+    # Any FAULT-class code active: red steady. The code itself is on the TFT / web Faults page.
     "fault":         [("red", 1.0)],
     "err_internal":  [("red", 0.5), ("off", 0.5)],
 }

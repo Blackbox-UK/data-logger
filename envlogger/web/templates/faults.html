@@ -5,7 +5,7 @@
  <table id="f-active"><tr><th>Code</th><th>Class</th><th>Text</th><th>Since</th><th>Detail</th><th>What to check</th></tr>
  {% for f in active %}<tr class="f-{{ f.class }}"><td><b>{{ f.code }}</b></td><td>{{ f.class }}</td><td>{{ f.text }}</td><td class="since" data-ts="{{ f.since }}"></td><td class="muted">{{ f.detail }}</td><td class="muted">{{ hints[f.code[1]] }}</td></tr>{% endfor %}
  {% if not active %}<tr><td colspan="6" class="ok">No faults</td></tr>{% endif %}</table>
- <p class="muted">The red FAULT light is on whenever a <b>FAULT</b>-class code is active; the OLED shows the code. WARN and INFO never stop logging. Raise/clear events are in the <a href="/audit">audit log</a> and each session's <code>events.log</code>.</p>
+ <p class="muted">The red FAULT light is on whenever a <b>FAULT</b>-class code is active; the front-panel display shows the code. WARN and INFO never stop logging. Raise/clear events are in the <a href="/audit">audit log</a> and each session's <code>events.log</code>.</p>
 </div>
 <div class="card"><h3>All codes</h3>
 {% for cat, name in cats.items() %}

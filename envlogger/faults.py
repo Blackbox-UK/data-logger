@@ -44,7 +44,7 @@ FAULTS = {
     "E52": ("SD CARD NEARLY FULL", WARN, "root filesystem below 200 MB free"),
     "E53": ("INTERNAL ERROR", FAULT, "unhandled exception in a daemon thread - see journal"),
     "E54": ("GPIO UNAVAILABLE", FAULT, "LED/button GPIO backend failed"),
-    "E55": ("DISPLAY ERROR", WARN, "OLED not responding (shown on web/LED only)"),
+    "E55": ("DISPLAY LINK DOWN", WARN, "TFT43 panel not responding - adapter, cable or firmware (web/LED still show state)"),
     "E56": ("WEB SERVICE DOWN", WARN, "web interface socket absent"),
 }
 

@@ -44,19 +44,24 @@ Panel labels, left to right: **FAULT** (red) · **CLOCK NOT SET** (yellow) · **
 | Stopping | FAULT + LOGGING flashing together | Files being flushed, checksums written, stick unmounted (a few seconds) | Wait — pulling the stick now can lose the last second and the manifest |
 | Safe to remove | READY + LOGGING flashing together | Stick unmounted | Remove the stick. Inserting a stick returns to Ready |
 | Shutting down | all four steady | Clean shutdown in progress after a 3 s hold | Wait 20 s, then remove power |
-| Fault | FAULT steady | A FAULT-class code is active (storage E1x, sensor E2x, system E5x block logging; GPS E4x does not) | Read the code on the OLED or the web **Faults** page; `FAULT_CODES.md` says what to check |
+| Fault | FAULT steady | A FAULT-class code is active (storage E1x, sensor E2x, system E5x block logging; GPS E4x does not) | Read the code on the front panel or the web **Faults** page; `FAULT_CODES.md` says what to check |
 | Internal fault | FAULT slow blink | Software error before the fault registry started | Power-cycle; if it repeats, maintainer |
 
-The OLED and the web Status page show the same state in words, with the fault **code** — e.g. `E21 IMU NOT
+The front panel and the web Status page show the same state in words, with the fault **code** — e.g. `E21 IMU NOT
 FOUND` — and the full code list is `FAULT_CODES.md` (web: *Fault codes*). Warnings (E2x sensor, E3x time, E5x
-power) scroll on the display's bottom line while READY or LOGGING and never stop logging.
+power) scroll on the panel's HOME ticker while READY or LOGGING and never stop logging.
 
-### 1.2 The screen
-HOME shows the clock, time source, state line and any warnings, with a USB-fill bar along the bottom
-edge. Turn the knob: TIME (is my timestamp good?), GPS, SKY (satellite positions and signal strength — filled = in use; G GPS, E Galileo, R GLONASS, S SBAS), ENVIRONMENT (live sensor readings — works
-before logging, useful to check the probes), MOTION (live g — watch it settle to 1.00 when mounting the
-IMU), USB STICK (size, % full, estimated hours left), FAULTS, SYSTEM (firmware version, IP address).
-Auto-returns to HOME after 30 s; press the knob to pin a screen. A new fault jumps to FAULTS.
+### 1.2 The front panel (touch screen)
+Tabs along the bottom edge select the view: **HOME** (clock, time source, state line, warnings, USB-fill
+bar), **TIME** (is my timestamp good?), **GPS**, **SKY** (satellite positions and signal strength — filled
+= in use; G GPS, E Galileo, R GLONASS, S SBAS), **ENV** (live sensor readings — works before logging, so
+use it to check the probes), **MOTION** (live |a|, axes, last shock — use it to check mounting), **USB**
+(stick size, fill, hours left), **FAULTS**, **SYSTEM** (version, IP, CPU, services).
+HOME has **START** / **STOP** buttons that do exactly what the physical button does (STOP asks you to
+confirm); the panel never does anything else to the logger. Auto-returns to HOME after 30 s; touch
+**PIN** to hold a view. A new fault jumps to FAULTS and a red band with the code stays on every view
+until it clears. **NO LINK TO LOGGER** on the panel means the daemon is not talking to it — the
+LEDs and the web page are still correct; check the USB adapter (E55 on the web Faults page).
 
 ## 2. Before leaving base (set-up, 10 minutes)
 1. **Stick**: use a stick formatted exFAT with the volume label `ENVLOG` (§8). Take a spare.

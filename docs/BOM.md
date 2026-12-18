@@ -9,8 +9,8 @@
 | 4 | M5Stack 6-Axis IMU Unit (MPU6886) | I2C 0x68, Grove |
 | 5 | **MK2** Uputronics GPS/RTC Expansion Board (V6.x) | u-blox M8, RV-3028 RTC, PPS on GPIO18; stacks on the pass-through breakout with the 20 mm standoffs supplied. Needs #6 and #16 |
 | 5a | **MK2** DS3231 + AT24C32 RTC module (ZS-042 type) + CR2032 | Own bit-banged I2C bus on GPIO12/13 (0x68 clashes with the IMU). **Remove the charging diode** for a CR2032, or use a LIR2032. Years of holdover; the HAT's RV-3028 is left unused |
-| 5c | **MK2** Rotary encoder module, KY-040 type (CLK, DT, SW, +, GND), with knob | Display screen selector on GPIO16/20/21 | 1 |
-| 5b | **MK2** 3.12" 256×64 OLED module, SSD1322, 4-wire SPI (e.g. "M312-25664-16" type, NHD-3.12-25664UC, DM-OLED312-640) | 7 wires: **5 V**, GND, CLK, SDA, CS, DC, RES on its 16-pin header (1 GND, 2 VCC, 4 CLK, 5 SDA, 14 DC, 15 RES, 16 CS). Ships as 8080 parallel: re-solder links to R5+R8 closed / R6+R7 open for 4-wire SPI |
+| 5b | **MK2** BigTreeTech TFT43 V3.0 4.3" 480×272 touch panel (STM32F207, SSD1963, XPT2046) | Front panel, running the `envlogger-tft43` firmware flashed from its SD slot. Needs 5 V (pin 4), GND and the serial link via #5c. 4 wires total |
+| 5c | **MK2** USB-to-TTL serial cable, **3.3 V logic**: DSD TECH SH-U09G (FTDI FT232RNL, 1.8 m, 6 Dupont wires). Alternatives: FT232RL board on 3.3 V, CP2102, CH340 | Pi has no spare hardware UART (the HAT owns pins 8/10). Plugs into a Pi USB-A port; TXD/RXD/GND to the panel's "RS232" header (TTL, not RS-232). udev names it `/dev/envlogger-tft` | 1 |
 | 5a | *(optional, not fitted)* M5Stack ENV III Unit (SHT30 + QMP6988) | `[env3] enabled = true` adds humidity/pressure on I2C 0x44/0x70 |
 
 ## Extra parts needed
@@ -18,7 +18,7 @@
 |---|------|-----|-----|
 | 6 | **MK2** Active GPS antenna, 3 V, SMA (e.g. 28 dB, 5 m) | HAT has no onboard antenna | 1 |
 | 7 | Industrial / high-endurance USB flash drive, 32–128 GB | Log storage; formatted exFAT, label `ENVLOG`. Buy two so one is always ready | 2 |
-| 8 | **Pass-through** terminal-block breakout (female 2×20 below, male 2×20 above, screw terminals) | Sits between Pi and GPS HAT; carries sensors, button, LEDs, OLED | 1 |
+| 8 | **Pass-through** terminal-block breakout (female 2×20 below, male 2×20 above, screw terminals) | Sits between Pi and GPS HAT; carries sensors, button, LEDs, TFT 5 V | 1 |
 | 9 | Grove → female-Dupont/breakout cable | IMU to the header | 1 (2 + hub if ENV III fitted) |
 | 10 | Discrete 5 mm LEDs: red, yellow, green, blue + four panel-mount holders | Status (fit in that order) | 4 |
 | 11 | Resistors 330 Ω (×4; 150 Ω for the blue if dim), 4.7 kΩ (×1 if not in kit), 10 kΩ (×1 if DHT22 is a bare sensor) | LED current limit; 1-Wire and DHT22 pull-ups | 6 |

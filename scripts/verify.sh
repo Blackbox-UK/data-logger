@@ -12,8 +12,8 @@ chk "I2C 0x68 MPU6886" "grep -qi ' 68' <<<'$i2c'"
 ENV3="$(python3 -c "import tomllib;print(tomllib.load(open('/etc/envlogger/envlogger.toml','rb'))['env3']['enabled'])")"
 [ "$ENV3" = True ] && for a in "44 SHT30" "70 QMP6988"; do set -- $a; chk "I2C 0x$1 $2" "grep -qi ' $1' <<<'$i2c'"; done
 chk "1-Wire probe(s) present" "ls /sys/bus/w1/devices/ | grep -q '^28-'"
-chk "SPI device /dev/spidev0.0 (OLED)" "test -e /dev/spidev0.0"
-chk "luma.oled importable in venv" "/opt/envlogger-venv/bin/python3 -c 'import luma.oled.device'"
+chk "TFT43 adapter present (/dev/envlogger-tft)" "test -e /dev/envlogger-tft"
+chk "pyserial importable" "python3 -c 'import serial'"
 chk "DHT22 IIO device present" "grep -qs dht11 /sys/bus/iio/devices/iio:device*/name"
 chk "DHT22 reading (may need a retry)" "for i in 1 2 3; do cat /sys/bus/iio/devices/iio:device*/in_humidityrelative_input 2>/dev/null && break; sleep 2; done"
 if [ "$PROFILE" = gps ]; then
@@ -56,6 +56,7 @@ chk "nftables ruleset loaded" "nft list ruleset | grep -q 'dport { 22, 80, 443 }
 chk "sshd: no root login" "sshd -T | grep -q 'permitrootlogin no'"
 chk "control socket" "test -S /run/envlogger/control.sock"
 chk "web socket" "test -S /run/envlogger/web.sock"
+chk "TFT43 link up (daemon reports no E55; needs the panel powered and flashed)" "! curl -ks --unix-socket /run/envlogger/web.sock http://localhost/api/faults | grep -q '\"E55\"'"
 chk "web app answers behind nginx (401 expected without login)" "curl -ks -o /dev/null -w '%{http_code}' --unix-socket /run/envlogger/web.sock http://localhost/ | grep -qE '200|302'"
 chk "HTTPS answers" "curl -ks -o /dev/null -w '%{http_code}' https://192.168.7.1/ | grep -q 401"
 chk "USB drive mounted (label ENVLOG)" "mountpoint -q /media/logger"

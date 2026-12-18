@@ -9,12 +9,12 @@ After=local-fs.target gpsd.service chrony.service envlogger-gpsconf.service syst
 Type=simple
 User=envlogger
 Group=envlogger
-SupplementaryGroups=i2c gpio dialout spi systemd-journal
+SupplementaryGroups=i2c gpio dialout systemd-journal
 # lgpio creates its notification pipe (.lgd-nfy*) in the CWD, so this must be writable.
 WorkingDirectory=/var/lib/envlogger
 Environment=PYTHONUNBUFFERED=1 PYTHONPATH=/opt/envlogger
-# venv (system site-packages visible) holds luma.oled for the display; everything else is Debian packages
-ExecStart=/opt/envlogger-venv/bin/python3 -m envlogger.main
+# Everything is Debian-packaged Python (no venv, no pip).
+ExecStart=/usr/bin/python3 -m envlogger.main
 Restart=on-failure
 RestartSec=3
 RuntimeDirectory=envlogger
@@ -38,8 +38,9 @@ DeviceAllow=/dev/i2c-1 rw
 DeviceAllow=/dev/gpiochip0 rw
 DeviceAllow=/dev/gpiochip4 rw
 DeviceAllow=/dev/gpiomem rw
-DeviceAllow=/dev/spidev0.0 rw
-DeviceAllow=/dev/spidev0.1 rw
+# USB-to-TTL adapter for the TFT43 front panel (FTDI/CP210x/CH34x -> ttyUSB, CDC -> ttyACM)
+DeviceAllow=char-ttyUSB rw
+DeviceAllow=char-ttyACM rw
 DeviceAllow=/dev/vcio rw
 DeviceAllow=/dev/vcio_gencmd rw
 DevicePolicy=closed

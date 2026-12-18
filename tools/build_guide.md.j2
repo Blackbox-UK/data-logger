@@ -18,8 +18,7 @@ Ordering of install steps and service start-up was verified by `tools/check_orde
 | LEDs red / yellow / green / blue | yes | active high | {{ cfg.gpio.led_red }}/{{ cfg.gpio.led_yellow }}/{{ cfg.gpio.led_green }}/{{ cfg.gpio.led_blue }} |
 | Uputronics GPS/RTC HAT | {{ "yes (MK2)" if profile == "gps" else "no — pins reserved" }} | UART, PPS, I2C 0x42/0x52 | 14/15, 18 |
 | DS3231 RTC module (battery, CR2032) | {{ "yes" if cfg.rtc.enabled else "no" }} | bit-banged I2C (0x68 — same as IMU, so own bus) | SDA {{ cfg.rtc.sda_gpio }} ({{ pin(cfg.rtc.sda_gpio) }}), SCL {{ cfg.rtc.scl_gpio }} ({{ pin(cfg.rtc.scl_gpio) }}) |
-| Rotary encoder (KY-040) — screen selector | {{ "yes" if cfg.encoder.enabled else "no" }} | GPIO | CLK {{ cfg.encoder.gpio_clk }}, DT {{ cfg.encoder.gpio_dt }}, SW {{ cfg.encoder.gpio_sw }} |
-| 3.12" 256×64 OLED (SSD1322, 4-wire SPI) | {{ "yes" if cfg.display.enabled else "pins reserved — driver in 0.6.1" }} | SPI0 | MOSI 10, SCLK 11, CS 8, DC {{ cfg.display.gpio_dc }}, RST {{ cfg.display.gpio_rst }} |
+| BigTreeTech TFT43 V3.0 touch front panel (own firmware) | {{ "yes" if cfg.display.enabled else "no" }} | USB-to-TTL adapter | `{{ cfg.display.port }}` at {{ cfg.display.baud }} baud; 5 V from pin 4; protocol in `TFT_PROTOCOL.md` |
 | M5Stack ENV III (SHT30 + QMP6988) | {{ "yes" if cfg.env3.enabled else "no (optional)" }} | I2C 0x44/0x70 | 2/3 |
 
 ## 1. What it does
@@ -47,9 +46,7 @@ LEDs (red, yellow, green, blue), a web interface on a fixed IP for setup and dow
 | LED green | {{ cfg.gpio.led_green }} | {{ pin(cfg.gpio.led_green) }} | 330 Ω → green LED anode; cathode → GND |
 | LED blue | {{ cfg.gpio.led_blue }} | {{ pin(cfg.gpio.led_blue) }} | 330 Ω → blue LED anode; cathode → GND |
 | RTC SDA / SCL | {{ cfg.rtc.sda_gpio }} / {{ cfg.rtc.scl_gpio }} | {{ pin(cfg.rtc.sda_gpio) }} / {{ pin(cfg.rtc.scl_gpio) }} | DS3231 module, **3V3 supply**, its own pull-ups; charging diode removed for a CR2032 |
-| OLED SPI | 10 / 11 / 8 | 19 / 23 / 24 | MOSI / SCLK / CS (CE0) — SSD1322 module, **5 V supply, 3V3 logic**; links R5+R8 closed, R6+R7 open |
-| Encoder CLK / DT / SW | {{ cfg.encoder.gpio_clk }} / {{ cfg.encoder.gpio_dt }} / {{ cfg.encoder.gpio_sw }} | 36 / 38 / 40 | KY-040; turn = change screen, press = pin |
-| OLED DC / RST | {{ cfg.display.gpio_dc }} / {{ cfg.display.gpio_rst }} | {{ pin(cfg.display.gpio_dc) }} / {{ pin(cfg.display.gpio_rst) }} | data/command and reset |
+| TFT43 front panel | — | USB | USB-to-TTL adapter (3.3 V) to the panel's RS232 header; +5 V from pin 4, GND pin 39 |
 | Reserved | 0, 1 | 27, 28 | HAT ID EEPROM — leave unconnected |
 
 Four discrete LEDs, active high (`led_active_high = {{ cfg.gpio.led_active_high }}`): GPIO high lights the LED. Order them
@@ -58,7 +55,7 @@ button **RUN / STOP — hold 3 s to shut down** and the USB socket **ENVLOG exFA
 
 ### 2.2 Construction sequence
 {% if profile == "gps" %}1. Fit heatsinks. Plug the **pass-through** terminal-block breakout (female below, male pins above)
-   onto the Pi; all sensor, button, LED and OLED wiring goes to its terminals.
+   onto the Pi; all sensor, button, LED and TFT power wiring goes to its terminals.
 2. Fit the 20 mm standoffs from the HAT box and seat the GPS HAT on the breakout's top pins using
    the header with the embossed S, logo up, LEDs and SMA visible. The HAT must not sit on any tall
    component; check ~8 mm clearance.{% else %}1. Fit heatsinks. No HAT: sensors connect straight to the 40-pin header, ideally via a small
@@ -136,7 +133,7 @@ READY (green LED if time is good, yellow if not) → if
 | Red + blue flashing together | Stopping: flushing files, writing manifest, unmounting — do not pull the stick |
 | Green + blue flashing together | USB unmounted — safe to remove |
 | All four steady | Shutting down — wait 20 s, then remove power |
-| Red steady | A fault is active — read the code on the OLED or the web **Faults** page (`FAULT_CODES.md`) |
+| Red steady | A fault is active — read the code on the front panel or the web **Faults** page (`FAULT_CODES.md`) |
 | Red slow blink | Internal error before the fault registry started — check `journalctl -u envlogger` |
 
 ### 5.2 Button

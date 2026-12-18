@@ -3,5 +3,9 @@ ACTION=="add", SUBSYSTEM=="block", ENV{ID_FS_LABEL}=="ENVLOG", ENV{ID_FS_TYPE}==
 ACTION=="remove", SUBSYSTEM=="block", ENV{ID_FS_LABEL}=="ENVLOG", RUN+="/usr/bin/systemctl --no-block stop envlogger-usb.service"
 # Let the envlogger group set DS18B20 resolution
 SUBSYSTEM=="w1", ATTR{resolution}=="?*", RUN+="/bin/chgrp envlogger /sys%p/resolution", RUN+="/bin/chmod g+w /sys%p/resolution"
-# SPI device for the OLED
-SUBSYSTEM=="spidev", GROUP="spi", MODE="0660"
+# USB-to-TTL adapter for the TFT43 front panel -> stable name /dev/envlogger-tft.
+# Match on vendor/product so the GPS HAT's own USB-C port (u-blox 1546:01a8), if ever plugged in,
+# is never mistaken for the display. FTDI FT232R, Silicon Labs CP210x, WCH CH340/CH341.
+SUBSYSTEM=="tty", ATTRS{idVendor}=="0403", ATTRS{idProduct}=="6001", SYMLINK+="envlogger-tft", GROUP="dialout", MODE="0660"
+SUBSYSTEM=="tty", ATTRS{idVendor}=="10c4", ATTRS{idProduct}=="ea60", SYMLINK+="envlogger-tft", GROUP="dialout", MODE="0660"
+SUBSYSTEM=="tty", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="7523", SYMLINK+="envlogger-tft", GROUP="dialout", MODE="0660"

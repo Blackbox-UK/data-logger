@@ -105,16 +105,21 @@ def check_consistency(problems):
     boot += rtc.replace("i2c_gpio_sda=", "gpiopin=").replace("i2c_gpio_scl=", "gpiopin=")
     names = ("button", "led_red", "led_yellow", "led_green", "led_blue")
     pins = {k: cfg["gpio"][k] for k in names}
-    pins.update({"dht22": cfg["dht22"]["gpio"], "rtc_sda": cfg["rtc"]["sda_gpio"], "rtc_scl": cfg["rtc"]["scl_gpio"],
-                 "oled_dc": cfg["display"]["gpio_dc"], "oled_rst": cfg["display"]["gpio_rst"],
-                 "enc_clk": cfg["encoder"]["gpio_clk"], "enc_dt": cfg["encoder"]["gpio_dt"], "enc_sw": cfg["encoder"]["gpio_sw"]})
+    pins.update({"dht22": cfg["dht22"]["gpio"], "rtc_sda": cfg["rtc"]["sda_gpio"], "rtc_scl": cfg["rtc"]["scl_gpio"]})
     seen = {}
     for n, g in pins.items():
         if g in seen: problems.append(f"GPIO{g} assigned to both {seen[g]} and {n} in envlogger.toml")
         seen[g] = n
-    # pins owned by buses/HAT: I2C1, UART, PPS, HAT EEPROM, SPI0 (OLED), plus every overlay gpiopin= in the
-    # boot fragments. The DHT22 and RTC pins appear in both the TOML and an overlay on purpose.
-    hat_or_bus = {0, 1, 2, 3, 8, 9, 10, 11, 14, 15, 18}
+    # pins owned by buses/HAT: I2C1, UART, PPS, HAT EEPROM, plus every overlay gpiopin= in the boot
+    # fragments. The DHT22 and RTC pins appear in both the TOML and an overlay on purpose.
+    hat_or_bus = {0, 1, 2, 3, 14, 15, 18}
+    # the TFT43 is on USB: its udev symlink must exist in the rules and match the config
+    rules = (ROOT / "system/99-envlogger-usb.rules").read_text()
+    port = cfg["display"]["port"].rsplit("/", 1)[-1]
+    if f'SYMLINK+="{port}"' not in rules: problems.append(f"display.port {cfg['display']['port']} has no SYMLINK rule in 99-envlogger-usb.rules")
+    svc = (ROOT / "system/envlogger.service").read_text()
+    if "char-ttyUSB" not in svc: problems.append("envlogger.service must DeviceAllow char-ttyUSB for the TFT adapter")
+    if "spidev" in svc or "dtparam=spi=on" in boot: problems.append("SPI leftovers: the OLED was removed in 0.9.0")
     overlay_pins = {int(x) for x in re.findall(r"gpiopin=(\d+)", boot)} | {cfg["rtc"]["sda_gpio"], cfg["rtc"]["scl_gpio"]}
     declared_twice_ok = {cfg["dht22"]["gpio"], cfg["rtc"]["sda_gpio"], cfg["rtc"]["scl_gpio"]}
     for n, g in pins.items():

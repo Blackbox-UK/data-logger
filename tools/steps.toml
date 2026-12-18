@@ -38,7 +38,7 @@ manual = true
 requires = []
 body = """
 Follow the wiring table and construction notes in the *Hardware* section of this guide.
-MK2 stack: Pi → pass-through breakout (sensors, button, LEDs, OLED) → GPS HAT on 20 mm standoffs.
+MK2 stack: Pi → pass-through breakout (sensors, button, LEDs, TFT 5 V) → GPS HAT on 20 mm standoffs.
 Do this with the Pi **powered off**. LEDs: long leg (anode) to the resistor and GPIO, short leg to GND.
 """
 
@@ -64,14 +64,7 @@ id = "install_packages"
 phase = "3. Software install"
 title = "Install packages (apt)"
 requires = ["copy_repo"]
-body = "gpsd, gpsd-clients, chrony, pps-tools, i2c-tools, nginx-light, gunicorn, python3-flask, python3-smbus2, python3-gpiozero, python3-gps, python3-jinja2, exfatprogs, nftables, apache2-utils, rsync. `fake-hwclock` is removed because the HAT provides a real RTC."
-
-[[step]]
-id = "display_venv"
-phase = "3. Software install"
-title = "Python venv for the OLED driver (luma.oled)"
-requires = ["install_packages"]
-body = "`luma.oled` is not in Debian, so it goes into `/opt/envlogger-venv` (created with system site-packages visible, so Debian's smbus2/gpiozero/PIL/spidev are still used). The daemon runs from this venv; gpsconf and the web app use the system Python. Needs internet once; if it fails the daemon runs without the display and reports E55."
+body = "gpsd, gpsd-clients, chrony, pps-tools, i2c-tools, nginx-light, gunicorn, python3-flask, python3-smbus2, python3-gpiozero, python3-gps, python3-jinja2, python3-serial, exfatprogs, nftables, apache2-utils, rsync. `fake-hwclock` is removed because the HAT provides a real RTC."
 
 [[step]]
 id = "create_users"

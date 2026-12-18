@@ -1,6 +1,6 @@
 # envlogger MK2 — Wiring Guide
 
-*Firmware 0.8.2 · generated 2026-12-18 20:42 UTC from `config/envlogger.toml`. Regenerated on every release;
+*Firmware 0.9.0 · generated 2026-12-18 22:02 UTC from `config/envlogger.toml`. Regenerated on every release;
 do not edit by hand. Pin numbers are the Pi's physical 40-pin header; GPIO numbers are BCM.*
 
 ## 1. The stack
@@ -21,7 +21,7 @@ Only the HAT uses pins 8, 10 and 12 (UART, time pulse). Everything else is wired
 |---:|---:|---|---|
 | 1 | 3V3 | power | DS18B20 red · 1-Wire 4.7 kΩ pull-up · DHT22 VCC (+ its 10 kΩ pull-up) |
 | 2 | 5V | power | IMU Grove red |
-| 4 | 5V | power | OLED VCC (module needs 5 V in; its own regulator feeds the panel) |
+| 4 | 5V | power | TFT43 +5V (RS232 header) — ~250 mA with backlight |
 | 3 | 2 | I2C1 SDA | IMU Grove white · (HAT GPS 0x42 / RV-3028 0x52 via header) |
 | 5 | 3 | I2C1 SCL | IMU Grove yellow |
 | 6 | GND | ground | DS18B20 black |
@@ -37,26 +37,17 @@ Only the HAT uses pins 8, 10 and 12 (UART, time pulse). Everything else is wired
 | 16 | 23 | output | 330 Ω → yellow LED anode (CLOCK NOT SET) |
 | 17 | 3V3 | power | DS3231 module VCC |
 | 18 | 24 | output | 330 Ω → green LED anode (READY) |
-| 19 | 10 | SPI0 MOSI | OLED SDIN / MOSI / D1 |
 | 20 | GND | ground | all four LED cathodes |
 | 22 | 25 | output | 330 Ω → blue LED anode (LOGGING) |
-| 23 | 11 | SPI0 SCLK | OLED SCLK / D0 |
-| 24 | 8 | SPI0 CE0 | OLED CS |
 | 25 | GND | ground | DHT22 GND |
 | 27, 28 | 0, 1 | HAT EEPROM | **nothing** |
-| 29 | 5 | output | OLED DC (data/command) |
-| 31 | 6 | output | OLED RES (reset) |
 | 32 | 12 | bit-bang I2C SDA | DS3231 module SDA |
 | 33 | 13 | bit-bang I2C SCL | DS3231 module SCL |
-| 30 | GND | ground | rotary encoder GND |
 | 34 | GND | ground | DS3231 module GND |
-| 36 | 16 | input, pull-up | rotary encoder CLK (A) |
-| 38 | 20 | input, pull-up | rotary encoder DT (B) |
-| 39 | GND | ground | OLED GND |
-| 40 | 21 | input, pull-up | rotary encoder SW (push) |
-| 21, 26, 35, 37 | — | spare | — |
+| 39 | GND | ground | TFT43 GND (RS232 header) |
+| 19, 21, 23, 24, 26, 29, 30, 31, 35, 36, 37, 38, 40 | — | spare | — |
 
-Spare GPIOs for future use: 19, 26 (pins 35, 37).
+Spare GPIOs for future use: 5, 6, 7, 8, 9, 10, 11, 16, 19, 20, 21, 26. (SPI0 and GPIO16/20/21 were freed when the OLED and encoder were dropped in 0.9.0.)
 
 ## 3. Module by module
 
@@ -112,45 +103,38 @@ No resistor. Test: hold it and `pinctrl get 17` reads `lo`.
 | blue — LOGGING | 25 (22) | same; 150 Ω if dim |
 Long leg = anode. Active high.
 
-### 3.7 OLED 3.12" 256×64, SSD1322, 4-wire SPI (driver in 0.7.0)
-**Set the interface first.** Four 0 Ω links (R5–R8, above the FPC connector on the back, board marked
-"M312-25664-16 SPI Ver 1.0") select the mode; the table is printed on the board:
+### 3.7 Front panel — BigTreeTech TFT43 V3.0 touch screen (envlogger-tft43 firmware)
+The panel runs envlogger's own firmware (separate repository `envlogger-tft43`; flash it from the
+panel's SD card as `BIGTREE_TFT43_V3.0.envlogger-<ver>.bin` — see that repo's FLASH guide). It talks
+to the daemon over the 5-pin **"RS232"** header, which is **3.3 V TTL despite the label — never
+connect a real RS-232 (±12 V) adapter.**
 
-| Mode | Links fitted |
+Header, left to right as printed on the board (check the silkscreen on your panel):
+`RST · RX2 · TX2 · GND · +5V` (RX2 = PA3, TX2 = PA2).
+
+The Pi 3B+ has no free hardware UART — the HAT holds pins 8/10 — so the panel goes through a
+**USB-to-TTL adapter with 3.3 V logic** — the fitted part is a DSD TECH SH-U09G cable (FTDI FT232RNL,
+3.3 V TTL fixed, wires: TXD, RXD, GND, VCC 5 V, CTS, RTS) — plugged into any Pi USB-A port. Power for
+the panel comes from the Pi header, **not** the adapter:
+
+| TFT43 RS232 pin | To |
 |---|---|
-| 3SPI | R5 + R7 |
-| **4SPI — required** | **R5 + R8** |
-| 80XX (often as shipped) | R6 + R8 |
-| 68XX | R6 + R7 |
+| +5V | pin 4 (5 V) via the breakout |
+| GND | pin 39 (and the adapter's GND — common ground is required) |
+| RX2 | adapter **TXD** |
+| TX2 | adapter **RXD** |
+| RST | unconnected |
 
-R5/R8 pull the BS bits to 0, R6/R7 to 1. Confirm with a magnifier or meter that exactly R5 and R8 are
-fitted before powering; if R6 is fitted, move it to R5. In a parallel mode the pins below mean something else.
+Adapter VCC (red, **5 V bus power**), CTS and RTS: leave unconnected (the panel is powered from pin 4). udev names the adapter
+`/dev/envlogger-tft` (FTDI 0403:6001, CP210x 10c4:ea60, CH340 1a86:7523); any other chip needs one
+line added to `system/99-envlogger-usb.rules`. If the panel shows **NO LINK TO LOGGER** with the
+daemon running, swap RX2/TX2 — crossing them is harmless. The panel's own USB-A socket is a host
+port for its firmware SD-card alternative and is **not** the link. Panel current is about 250 mA; the
+Pi 3B+'s 5 V rail copes, but count it in the supply budget.
 
-16-pin connector (pin 1 is marked on the board):
-| OLED pin | Label | To |
-|---:|---|---|
-| 1 | GND | pin 39 |
-| 2 | VCC | pin 4 (**5 V** — the board does not run from 3.3 V; it regulates internally) |
-| 4 | CLK / D0 | pin 23 (GPIO11, SPI0 SCLK) |
-| 5 | SDA / D1 | pin 19 (GPIO10, SPI0 MOSI) |
-| 14 | DC | pin 29 (GPIO5) |
-| 15 | RES | pin 31 (GPIO6) |
-| 16 | CS | pin 24 (GPIO8, SPI0 CE0) |
-| 3, 6–13 | parallel data / R/W / E | **unconnected** |
-Logic is 3.3 V from the Pi into a 5 V-powered board: safe, because the interface is one-way (no data-out line)
-and the SSD1322's inputs are 3.3 V-compatible. Keep the seven wires under 20 cm.
-
-### 3.7a Rotary encoder (KY-040 type) — display screen selector
-| Encoder pin | To |
-|---|---|
-| + / VCC | pin 17 (3V3) |
-| GND | pin 30 |
-| CLK (A) | pin 36 (GPIO16) |
-| DT (B) | pin 38 (GPIO20) |
-| SW | pin 40 (GPIO21) |
-KY-040 boards have 10 kΩ pull-ups on CLK/DT; the Pi's internal pull-up covers SW. A bare encoder
-(no board) works too — all three lines use internal pull-ups. Turn = next/previous screen, press =
-pin the screen. If turning goes the wrong way, swap CLK and DT.
+Optional: the TFT43 has unpopulated `ENC` pads (ENA PA8, ENB PC9, BTN PC8) next to a round footprint;
+a plain rotary encoder soldered there is read by the firmware as an alternative to touch. Not fitted
+by default.
 
 ### 3.8 Uputronics GPS/RTC HAT
 Plugs onto the breakout's top pins; takes 3V3, 5V, I2C1 (0x42 GPS, 0x52 RTC — unused), UART pins 8/10,
@@ -165,10 +149,10 @@ connector. The Pi's own power switch sits on the supply. The button is start/sto
 |---|---|---|
 | I2C1 (hardware) | 3/5 | IMU 0x68 · HAT GPS 0x42 · HAT RTC 0x52 (unbound) |
 | I2C bit-bang | 32/33 | DS3231 0x68 · AT24C32 0x57 |
-| SPI0 CE0 | 19/23/24 (+29, 31) | OLED |
 | UART0 | 8/10 | GPS receiver (115200) |
+| USB | any Pi USB-A | USB-to-TTL adapter → TFT43 front panel (115200, `/dev/envlogger-tft`) |
 | 1-Wire | 7 | DS18B20(s) |
-| GPIO | 11, 13, 15, 16, 18, 22, 36, 38, 40 | button, DHT22, LEDs, encoder |
+| GPIO | 11, 13, 15, 16, 18, 22 | button, DHT22, LEDs |
 
 ## 5. Bench check order (before closing the box)
 1. `sudo i2cdetect -y 1` → `68` (IMU), `42` (GPS), `UU`/`52` (HAT RTC, unused).

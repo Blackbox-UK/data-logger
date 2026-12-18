@@ -13,7 +13,7 @@ The lights say *what state*; the small screen says *why*. Red on = look at the s
 | **CLOCK NOT SET** (yellow) steady | MK2: no GPS lock yet. MK1: clock not set since power-on | MK2: wait outdoors (1 min for green, up to 12 for PPS). MK1: fine to log — **write the time on the run sheet** |
 | **LOGGING** (blue) heartbeat — a blink every second | Recording | Leave it alone. Do not remove the stick or the power |
 | **LOGGING** (blue) heartbeat with a yellow blink after each | Recording, clock not set | As above — your written times matter |
-| **FAULT** (red) steady | A fault is active | **Read the display** — it shows the code and text, e.g. `E10 NO USB STICK` — or the web *Faults* page. Codes: FAULT_CODES.md |
+| **FAULT** (red) steady | A fault is active | **Read the front panel** — it shows the code and text, e.g. `E10 NO USB STICK` — or the web *Faults* page. Codes: FAULT_CODES.md |
 | **FAULT** (red) slow blink | Software failed before it could say why | Power-cycle once; if it repeats, maintainer |
 
 **Combinations** (two or more lights together)
@@ -26,7 +26,7 @@ The lights say *what state*; the small screen says *why*. Red on = look at the s
 
 Rule of thumb: a **steady** light is a state you can act on; a **flashing** light is the unit busy or unhappy — wait or read the count.
 
-**The display says it in words.** MK2 has a small screen: READY shows the clock and time source; a fault shows
+**The display says it in words.** MK2 has a touch screen: READY shows the clock and time source; a fault shows
 `FAULT E21 IMU NOT FOUND` and what to check; warnings that don't stop logging scroll along the bottom line.
 The full list of codes is in `FAULT_CODES.md` (also on the web page under *Fault codes*).
 

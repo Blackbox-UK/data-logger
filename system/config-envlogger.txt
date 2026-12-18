@@ -12,8 +12,6 @@ dtparam=i2c_arm_baudrate=400000
 # 1-Wire on GPIO4 for DS18B20 (4.7k pull-up to 3V3 required)
 dtoverlay=w1-gpio,gpiopin=4
 
-# SPI0 for the SSD1322 OLED (CE0 = GPIO8)
-dtparam=spi=on
 
 # DHT22 on GPIO27 via the kernel dht11 IIO driver (10k pull-up to 3V3 unless the module has one)
 dtoverlay=dht11,gpiopin=27

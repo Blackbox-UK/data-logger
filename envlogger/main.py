@@ -68,14 +68,9 @@ class Daemon:
         self.threads = []
         self.control = ControlServer(self.cfg["control"]["socket"], self.dispatch)
         self.display = None
-        self.encoder = None
         if self.cfg.get("display", {}).get("enabled"):
-            from .display import Display
-            self.display = Display(self.cfg["display"], self); self.display.start()
-            e = self.cfg.get("encoder", {})
-            if e.get("enabled"):
-                from .encoder import Encoder
-                self.encoder = Encoder(e["gpio_clk"], e["gpio_dt"], e["gpio_sw"], self.display.turn, self.display.press)
+            from .tft import TFTLink
+            self.display = TFTLink(self.cfg["display"], self); self.display.start()
         self.last_env, self._last_env_t = {}, 0.0
         self.last_motion = {}
         self.last_shock = None
@@ -602,7 +597,8 @@ class Daemon:
                 "gps_connected": self.gps.connected, "gps_enabled": self.cfg["gps"]["enabled"], "led_error": self.led.error, "button_error": self.button.error, "sensor_errors": self.sensor_errors,
                 "settings": cfgmod.runtime_snapshot(self.cfg), "cpu_temp_c": cpu_temp_c(), "throttled": throttled_hex(),
                 "faults": self.faults.active(), "usb": self.usb_status(),
-                "encoder_error": self.encoder.error if self.encoder else None,
+                "display": {"link_ok": self.display.error is None, "error": self.display.error, "port": self.display.port,
+                            "tft": self.display.remote, "screen": self.display.screen} if self.display else None,
                 "uptime_s": time.monotonic()}
 
     def dispatch(self, cmd, args, actor):

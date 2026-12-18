@@ -1,8 +1,8 @@
 # envlogger — Fault codes
 
-*Firmware 0.8.2 · generated from `envlogger/faults.py`; do not edit by hand.*
+*Firmware 0.9.0 · generated from `envlogger/faults.py`; do not edit by hand.*
 
-Shown on the OLED, the web **Faults** page, `events.log` and the audit log. The first digit is the category
+Shown on the TFT front panel, the web **Faults** page, `events.log` and the audit log. The first digit is the category
 (1 storage · 2 sensors · 3 time · 4 GPS · 5 system). The red FAULT LED is lit whenever a FAULT-class code is
 active - it says *read the display or the Faults page*, nothing more.
 **FAULT** in categories 1, 2 and 5 blocks starting a session; a category-4 FAULT does not (time stays
@@ -35,7 +35,7 @@ RTC-quality). **WARN** and **INFO** never stop logging.
 | E52 | SD CARD NEARLY FULL | WARN | root filesystem below 200 MB free |
 | E53 | INTERNAL ERROR | FAULT | unhandled exception in a daemon thread - see journal |
 | E54 | GPIO UNAVAILABLE | FAULT | LED/button GPIO backend failed |
-| E55 | DISPLAY ERROR | WARN | OLED not responding (shown on web/LED only) |
+| E55 | DISPLAY LINK DOWN | WARN | TFT43 panel not responding - adapter, cable or firmware (web/LED still show state) |
 | E56 | WEB SERVICE DOWN | WARN | web interface socket absent |
 
 ## What to do, by category
