@@ -53,7 +53,7 @@ power) scroll on the display's bottom line while READY or LOGGING and never stop
 
 ### 1.2 The screen
 HOME shows the clock, time source, state line and any warnings, with a USB-fill bar along the bottom
-edge. Turn the knob: TIME (is my timestamp good?), GPS, ENVIRONMENT (live sensor readings — works
+edge. Turn the knob: TIME (is my timestamp good?), GPS, SKY (satellite positions and signal strength — filled = in use; G GPS, E Galileo, R GLONASS, S SBAS), ENVIRONMENT (live sensor readings — works
 before logging, useful to check the probes), MOTION (live g — watch it settle to 1.00 when mounting the
 IMU), USB STICK (size, % full, estimated hours left), FAULTS, SYSTEM (firmware version, IP address).
 Auto-returns to HOME after 30 s; press the knob to pin a screen. A new fault jumps to FAULTS.

@@ -1,6 +1,7 @@
 """3.12" 256x64 SSD1322 OLED (4-wire SPI) with a rotary encoder to move between screens.
 
-Screens (turn the encoder; wraps): HOME · TIME · GPS · ENV · MOTION · USB · FAULTS · SYSTEM.
+Screens (turn the encoder; wraps): HOME · TIME · GPS · SKY · ENV · MOTION · USB · FAULTS · SYSTEM.
+SKY = constellation plot (left) and per-satellite C/N0 bars (right), used satellites filled.
 Rules: 30 s after the last turn the display returns to HOME unless the screen is pinned (press
 to pin/unpin); a newly raised FAULT jumps to the FAULT view; turning away is allowed. A thin bar
 along the bottom of HOME shows USB stick fill 0-100 %.
@@ -12,7 +13,7 @@ import logging, os, socket, subprocess, threading, time
 from datetime import datetime, timezone
 
 log = logging.getLogger("envlogger.display")
-SCREENS = ["HOME", "TIME", "GPS", "ENV", "MOTION", "USB", "FAULTS", "SYSTEM"]
+SCREENS = ["HOME", "TIME", "GPS", "SKY", "ENV", "MOTION", "USB", "FAULTS", "SYSTEM"]
 AUTO_HOME_S = 30
 
 class Display(threading.Thread):
@@ -127,6 +128,40 @@ class Display(threading.Thread):
         spd = g.get("speed_mps"); trk = g.get("track_deg")
         I.append((80, y + 31, (f"{spd * 1.94384:.1f} kn  " if spd is not None else "") + (f"{trk:.0f}°  " if trk is not None else "") + ("SBAS" if g["status_code"] == 2 else "no SBAS"), 11))
 
+    def s_sky(self, I):
+        """Sky view (azimuth/elevation polar plot) and signal bars. Items use the drawing primitives
+        handled in run(): ("ellipse", x0, y0, x1, y1, fill), ("line", x0, y0, x1, y1), ("bar", ...)."""
+        import math as _m
+        y = self._header("SKY", I); d = self.d
+        if not d.cfg["gps"]["enabled"]: I.append((2, y + 10, "GPS not fitted on this build", 12)); return
+        g = d.gps.detail(); sats = g["satellites"]
+        cx, cy, R = 30, 38, 25                       # plot centre and horizon radius (fits 64 px)
+        for r in (R, int(R * 2 / 3), int(R / 3)):
+            I.append(("ellipse", cx - r, cy - r, cx + r, cy + r, None))
+        I += [("line", cx - R, cy, cx + R, cy), ("line", cx, cy - R, cx, cy + R), (cx - 3, cy - R - 10, "N", 8)]
+        for sat in sats:
+            if sat["el"] is None or sat["az"] is None: continue
+            rr = R * (90 - sat["el"]) / 90.0; a = _m.radians(sat["az"] - 90)
+            x, yy = cx + rr * _m.cos(a), cy + rr * _m.sin(a)
+            I.append(("ellipse", x - 2, yy - 2, x + 2, yy + 2, "white" if sat["used"] else None))
+        # signal bars: sorted by constellation then SNR, up to 26 bars of 6 px in the right-hand area
+        order = {"GPS": 0, "Galileo": 1, "GLONASS": 2, "BeiDou": 3, "SBAS": 4, "QZSS": 5}
+        bars = sorted(sats, key=lambda t: (order.get(t["constellation"], 9), -(t["snr"] or 0)))[:26]
+        x0, base, hmax = 66, 55, 30
+        I.append((x0, y, f"{g['sats_used']}/{g['sats_seen']} sats  {g['fix']}  {g['fix_quality'] or ''}  C/N0", 10))
+        for i, sat in enumerate(bars):
+            h = int(min(1.0, (sat["snr"] or 0) / 50.0) * hmax); bx = x0 + i * 7
+            if h > 0:
+                if sat["used"]: I.append(("rect", bx, base - h, bx + 5, base, "white"))
+                else: I.append(("rect", bx, base - h, bx + 5, base, None))
+            else:
+                I.append(("line", bx, base, bx + 5, base))
+        # constellation initials under the bars where a group starts
+        last = None
+        for i, sat in enumerate(bars):
+            c = sat["constellation"]
+            if c != last: I.append((x0 + i * 7, 56, {"GPS": "G", "Galileo": "E", "GLONASS": "R", "BeiDou": "C", "SBAS": "S", "QZSS": "J"}.get(c, "?"), 8)); last = c
+
     def s_env(self, I):
         y = self._header("ENVIRONMENT", I); e = self.d.sample_env()
         if not e: I.append((2, y + 10, "no environmental sensors read yet", 12)); return
@@ -215,6 +250,15 @@ class Display(threading.Thread):
                             _, x, y, w, h, frac = it; frac = max(0.0, min(1.0, frac))
                             draw.rectangle((x + shift, y + shift, x + w - 1 + shift, y + h - 1 + shift), outline="white", fill="black")
                             if frac > 0: draw.rectangle((x + shift, y + shift, x + shift + int((w - 1) * frac), y + h - 1 + shift), fill="white")
+                        elif it[0] == "ellipse":
+                            _, x0, y0, x1, y1, fill = it
+                            draw.ellipse((x0 + shift, y0 + shift, x1 + shift, y1 + shift), outline="white", fill=fill)
+                        elif it[0] == "rect":
+                            _, x0, y0, x1, y1, fill = it
+                            draw.rectangle((x0 + shift, y0 + shift, x1 + shift, y1 + shift), outline="white", fill=fill)
+                        elif it[0] == "line":
+                            _, x0, y0, x1, y1 = it
+                            draw.line((x0 + shift, y0 + shift, x1 + shift, y1 + shift), fill="white")
                         else:
                             x, y, text, size = it
                             if text: draw.text((x + shift, y + shift), text, font=self.font(size), fill="white")

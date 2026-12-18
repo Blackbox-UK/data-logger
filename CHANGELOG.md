@@ -8,6 +8,12 @@ Operational change log (deployments, firmware versions, settings used, sticks) b
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-18
+### Added
+- Second GPS screen **SKY**: azimuth/elevation plot (used satellites filled) and per-satellite C/N0
+  bars grouped by constellation (G GPS, E Galileo, R GLONASS, C BeiDou, S SBAS, J QZSS), with
+  used/in-view, fix and corrections state. Drawing primitives (ellipse/rect/line) added to the renderer.
+
 ## [0.8.0] - 2026-12-18
 ### Added
 - **Rotary encoder** (`[encoder]`, KY-040 on GPIO16/20/21) and a **multi-screen display**: HOME ·

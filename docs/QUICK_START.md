@@ -32,7 +32,7 @@ The full list of codes is in `FAULT_CODES.md` (also on the web page under *Fault
 
 ## The screen and the knob
 The screen shows **HOME** (clock, time source, READY/LOGGING line, warnings) with a thin bar along the
-bottom = how full the USB stick is. **Turn the knob** for more: TIME · GPS · ENVIRONMENT · MOTION ·
+bottom = how full the USB stick is. **Turn the knob** for more: TIME · GPS · SKY (satellite map and signal bars) · ENVIRONMENT · MOTION ·
 USB STICK (size, % full, hours left) · FAULTS · SYSTEM (version, IP address). It goes back to HOME by
 itself after 30 s; **press the knob** to keep a screen. A new fault jumps to the FAULTS screen.
 

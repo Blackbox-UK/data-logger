@@ -1,6 +1,6 @@
 # envlogger — Fault codes
 
-*Firmware 0.8.0 · generated from `envlogger/faults.py`; do not edit by hand.*
+*Firmware 0.8.1 · generated from `envlogger/faults.py`; do not edit by hand.*
 
 Shown on the OLED, the web **Faults** page, `events.log` and the audit log. The first digit is the category
 (1 storage · 2 sensors · 3 time · 4 GPS · 5 system). The red FAULT LED is lit whenever a FAULT-class code is
