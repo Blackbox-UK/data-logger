@@ -1,6 +1,6 @@
 # envlogger MK2 — Wiring Guide
 
-*Firmware 0.9.3 · generated 2026-12-18 23:21 UTC from `config/envlogger.toml`. Regenerated on every release;
+*Firmware 0.9.4 · generated 2026-12-18 23:30 UTC from `config/envlogger.toml`. Regenerated on every release;
 do not edit by hand. Pin numbers are the Pi's physical 40-pin header; GPIO numbers are BCM.*
 
 ## 1. The stack

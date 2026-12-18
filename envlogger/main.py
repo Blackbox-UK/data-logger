@@ -251,6 +251,7 @@ class Daemon:
     def _lock_changed(self, locked):
         self.faults.set("E57", locked)
         self.audit.record("key", "panel_locked" if locked else "panel_unlocked")
+        if self.display is not None: self.display.push_status()      # panel must see UNLOCK at once, even asleep
 
     def toggle_logging(self):
         if self.panel_locked() and self.cfg.get("lockout", {}).get("lock_button"):

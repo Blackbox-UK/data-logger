@@ -39,7 +39,7 @@ has to do locale, time or unit arithmetic — it prints what it is given.
 | `t` | Rate | Purpose |
 |---|---|---|
 | `hello` | on open / on request | identity and capabilities |
-| `status` | 2 Hz | state machine, clock, session summary — drives HOME |
+| `status` | 2 Hz, **and at once** on state or lock change | state machine, clock, session summary — drives HOME |
 | `time` | 1 Hz | TIME screen |
 | `gps` | 1 Hz | GPS screen |
 | `sky` | 1 Hz | SKY screen (satellite list) |
@@ -196,7 +196,9 @@ answers every `cmd` with an `ack` carrying the same `id` within 2 s; the firmwar
     **peek**: the panel wakes, shows the current screen with the padlock and LOCKED toast, and
     restarts the `lock_off_s` countdown; it never acts. `wake_on_fault` and state changes away from
     LOGGING also peek for `lock_off_s` (so SAVING / SAFE TO REMOVE are seen, then it darkens again).
-    `status.locked` going false wakes the panel at once and returns it to the normal idle/sleep rules.
+    `status.locked` going false wakes the panel **at once** (the Pi pushes `status` immediately on
+    a key change and on every state change, so a sleeping panel is not waiting on the 5 s
+    heartbeat) and returns it to the normal idle/sleep rules.
 * The HOME bottom edge carries the USB fill bar 0–100 % whenever `usb.mounted`.
 * With `worst == "FAULT"` a red band with the first FAULT code is drawn on **every** screen.
 * While `state` is `STOPPING` the TFT shows **SAVING — DO NOT REMOVE THE STICK** full-screen and

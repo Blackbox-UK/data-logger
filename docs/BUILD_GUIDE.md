@@ -1,6 +1,6 @@
 # Environmental Data Logger — Build Guide
 
-**Firmware version 0.9.3** · generated 2026-12-18 23:21 UTC from repository state.
+**Firmware version 0.9.4** · generated 2026-12-18 23:30 UTC from repository state.
 This document is regenerated on every release by `tools/release.sh`; do not edit by hand.
 Ordering of install steps and service start-up was verified by `tools/check_order.py`
 (OK; install order: install_packages -> create_users -> install_app -> boot_config -> time_services -> usb_automount -> sudoers -> web -> systemd_enable -> network_static -> firewall; service order: envlogger-gpsconf.service -> envlogger-usb.service -> envlogger.service -> envlogger-web.service).
@@ -386,9 +386,7 @@ ODR period relative to each other.
   visible in the web UI, verifiable with `python3 -m envlogger.audit <file> verify`).
 
 ## 7. Changelog (this release)
-## [0.9.3] - 2026-12-18
-### Changed
-- Lock-out now **switches the panel off**: on LOCK the panel shows a 10 s countdown banner then goes
-  fully dark (backlight 0, controller asleep); any touch/turn while locked is a 10 s peek, UNLOCK wakes
-  it at once. `display.lock_off_s` (default 10) sent in `hello.power`. SOP/wiring text now says
-  LOCK/UNLOCK rather than RUN/SET.
+## [0.9.4] - 2026-12-18
+### Fixed
+- `status` is pushed immediately on a key change and on every daemon state change, so a dark panel
+  sees UNLOCK / STOPPING without waiting for the 5 s low-power heartbeat.

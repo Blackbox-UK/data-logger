@@ -8,6 +8,11 @@ Operational change log (deployments, firmware versions, settings used, sticks) b
 
 ## [Unreleased]
 
+## [0.9.4] - 2026-12-18
+### Fixed
+- `status` is pushed immediately on a key change and on every daemon state change, so a dark panel
+  sees UNLOCK / STOPPING without waiting for the 5 s low-power heartbeat.
+
 ## [0.9.3] - 2026-12-18
 ### Changed
 - Lock-out now **switches the panel off**: on LOCK the panel shows a 10 s countdown banner then goes

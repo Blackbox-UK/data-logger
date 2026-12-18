@@ -49,6 +49,7 @@ class TFTLink(threading.Thread):
         self._wlock = threading.Lock()
         self._rxbuf = b""
         self.low_power = False           # panel asleep: it asked for the slow schedule
+        self._last_state = None
 
     def stop(self): self._quit.set()
 
@@ -205,6 +206,10 @@ class TFTLink(threading.Thread):
             return out.split()[3].split("/")[0] if out else "no IP"
         except (OSError, IndexError, subprocess.TimeoutExpired): return "?"
 
+    def push_status(self):
+        """Send `status` now, bypassing the schedule (lock change, state change)."""
+        if self._ser is not None: self.send(self.m_status()); self._next["status"] = time.monotonic() + PERIODS["status"]
+
     def _send_hello_and_snapshot(self):
         self.send(self.m_hello())
         for k in PERIODS: self._next[k] = 0.0          # everything goes out on the next tick
@@ -281,7 +286,9 @@ class TFTLink(threading.Thread):
                 m = self.m_usb(); self.send(m); self._last_usb = m["mounted"]
             else:
                 self.send(getattr(self, "m_" + k)())
-        # on-change pushes between the slow periods
+        # on-change pushes between the slow periods (matter most while the panel is asleep)
+        if self.d.state != self._last_state:
+            self._last_state = self.d.state; self.push_status()
         fl = self.m_faults()["list"]
         if fl != self._last_faults: self.send(self.m_faults()); self._last_faults = fl; self._next["faults"] = now + PERIODS["faults"]
         mounted = self.d.usb_status()["mounted"]
