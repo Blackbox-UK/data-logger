@@ -63,13 +63,17 @@ has to do locale, time or unit arithmetic — it prints what it is given.
 {"t":"status","state":"LOGGING","utc":"21:54:03","date":"2026-12-18","tsrc":"GPS+PPS",
  "session":"20261218_2140","elapsed":"00:14:03","imu":84240,"env":168,"peak_g":1.4,
  "ready":true,"reason":null,"worst":"WARN","nfaults":1,"ticker":"E43 SBAS NOT APPLIED",
- "hint":"press STOP to end the session"}
+ "hint":"press STOP to end the session","locked":false}
 ```
 * `state`: `INIT · READY · LOGGING · STOPPING · SAFE_REMOVE · ERROR · SHUTDOWN`
 * `ready`: a session may be started now; `reason` is the blocking fault text otherwise.
 * `worst`: `null · "INFO" · "WARN" · "FAULT"` — `"FAULT"` means the red LED is on.
 * `ticker`: non-blocking faults, already joined; may be `""`.
 * `hint`: one line for the bottom of HOME (what the operator should do next).
+* `locked`: the lock-out key switch (on the Pi, GPIO16) is in RUN. The firmware shows a padlock in
+  the header, greys START/STOP/SHUTDOWN, and **ignores touch and encoder input** apart from a 2 s
+  "LOCKED — turn the key" toast when something is pressed. Screens keep updating. The Pi refuses
+  every `cmd` while locked regardless of what the panel believes (`ack ok:false msg:"LOCKED …"`).
 
 ### `time`
 ```json
@@ -158,6 +162,15 @@ answers every `cmd` with an `ack` carrying the same `id` within 2 s; the firmwar
 
 ## 4. Firmware behaviour that is part of the contract
 
+* **Input devices.** Touch (XPT2046) and the rotary encoder on the TFT43's `ENC` pads (ENA PA8,
+  ENB PC9, BTN PC8) are equivalent: turn = previous/next tab, press = activate the highlighted
+  control on the current screen (HOME: START or STOP; the STOP/SHUTDOWN confirm dialog is
+  navigated by turning to YES/CANCEL and pressing). A long press (≥ 1 s) toggles PIN. Encoder
+  detents are debounced in firmware (quadrature state table, 4 transitions per detent).
+* **Lock-out.** While `status.locked` is true, touch and encoder generate no actions (see §2
+  `status`). The lock state arrives from the Pi; the panel has no key input of its own, so a
+  panel that has lost the link keeps the last known state and, because it has also lost the
+  link, cannot command anything anyway.
 * Screens are tabs along the bottom edge; the active one is highlighted. Touch anywhere else is
   ignored unless the screen shows a button.
 * 30 s after the last touch the display returns to HOME unless the operator pressed **PIN**.

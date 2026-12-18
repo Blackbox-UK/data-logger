@@ -1,6 +1,6 @@
 # envlogger — Step-by-Step Deployment Guide
 
-**Firmware 0.9.0** · generated 2026-12-18 22:02 UTC. Companion to `BUILD_GUIDE.md` (design,
+**Firmware 0.9.1** · generated 2026-12-18 23:12 UTC. Companion to `BUILD_GUIDE.md` (design,
 pin-out, BOM, LED codes). This document is the *procedure*: follow it top to bottom on a
 bench with the laptop next to the Pi. Every script and configuration file it uses is
 printed in full in Appendix A, so the unit can be rebuilt from this document alone.
@@ -24,7 +24,7 @@ with WinSCP) for the command line. Linux/macOS users can use `scp`/`ssh` and the
 strong one — it is the only thing protecting the shell — and record it in your unit log.
 
 **Files to have in a folder on the laptop** (e.g. `Documents\envlogger\`)
-- `envlogger-0.9.0.tar.gz` — the release tarball. Transfer it **as one file**; do not unpack it
+- `envlogger-0.9.1.tar.gz` — the release tarball. Transfer it **as one file**; do not unpack it
   on Windows (that loses Linux permissions and can change line endings).
 - This guide.
 
@@ -125,12 +125,12 @@ On the laptop, open **Raspberry Pi Imager**.
 ## Part 4 — Install the software
 
 1. **Transfer the tarball with WinSCP**: in the right-hand pane you are in `/home/logger`. Drag
-   `envlogger-0.9.0.tar.gz` from the left pane (laptop) to the right pane. Transfer mode must be
+   `envlogger-0.9.1.tar.gz` from the left pane (laptop) to the right pane. Transfer mode must be
    *Binary* (WinSCP shows it in the transfer dialog). Wait for it to finish (~120 kB, instant).
 2. **Unpack and install** in the PuTTY window:
    ```
    pi$ sudo mkdir -p /opt/envlogger
-   pi$ sudo tar xzf ~/envlogger-0.9.0.tar.gz --strip-components=1 -C /opt/envlogger
+   pi$ sudo tar xzf ~/envlogger-0.9.1.tar.gz --strip-components=1 -C /opt/envlogger
    pi$ cd /opt/envlogger && sudo ./scripts/install.sh
    ```
    The installer prints a banner naming the wired interface and warning that the address becomes
@@ -155,10 +155,10 @@ On the laptop, open **Raspberry Pi Imager**.
 | 11 | `firewall` — Firewall, sysctl hardening, SSH settings | silent; `sshd -t` and `nft -c` validate the files; then the *Install complete* box |
 
 
-Linux/macOS alternative: `./scripts/deploy.sh envlogger.local envlogger-0.9.0.tar.gz` does
+Linux/macOS alternative: `./scripts/deploy.sh envlogger.local envlogger-0.9.1.tar.gz` does
 steps 1–2 in one go over `scp`/`ssh`.
 
-→ ends with a boxed **Install complete (v0.9.0). Now: sudo reboot** message. If you do not see it,
+→ ends with a boxed **Install complete (v0.9.1). Now: sudo reboot** message. If you do not see it,
 read `/var/log/envlogger/install.log` — the last lines say which step failed and why.
 
 **Important:** from the next reboot the Pi has the fixed address **192.168.7.1** and no
@@ -322,7 +322,7 @@ manual steps.
 
 ---
 
-## Appendix A — Every script and configuration file (v0.9.0)
+## Appendix A — Every script and configuration file (v0.9.1)
 
 
 ### `scripts/install.sh`
@@ -872,6 +872,12 @@ enabled = true
 chip = "ds3231"
 sda_gpio = 12                  # pin 32
 scl_gpio = 13                  # pin 33
+
+[lockout]
+enabled = true                 # key switch: locks the TFT43 touch/encoder so shock and vibration cannot act on it
+gpio = 16                      # pin 36, switch to GND (pin 34), internal pull-up
+closed_is_locked = true        # key turned to RUN closes the switch = LOCKED; false inverts
+lock_button = false            # true: the physical start/stop button is ignored while locked as well
 
 [display]
 enabled = true                 # BigTreeTech TFT43 V3.0 touch panel running envlogger-tft43 firmware (MK2)

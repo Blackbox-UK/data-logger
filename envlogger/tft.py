@@ -104,7 +104,7 @@ class TFTLink(threading.Thread):
              "tsrc": tsrc, "session": None, "elapsed": None, "imu": 0, "env": 0, "peak_g": None,
              "ready": not blocking and st in ("READY", "ERROR", "SAFE_REMOVE"),
              "reason": f"{blocking[0]['code']} {blocking[0]['text']}" if blocking else None,
-             "worst": worst, "nfaults": len(active), "ticker": ticker}
+             "worst": worst, "nfaults": len(active), "ticker": ticker, "locked": d.panel_locked()}
         if st == "LOGGING" and d.session is not None:
             rc = d.session.row_counts(); el = int(time.time() - d.session.meta["start_unix_ns"] / 1e9)
             peak = getattr(d, "last_peak_g", None)
@@ -220,6 +220,9 @@ class TFTLink(threading.Thread):
 
     def _command(self, msg):
         cid = msg.get("id"); cmd = msg.get("cmd"); d = self.d
+        if d.panel_locked():
+            d.audit.record("tft", "cmd_refused", {"cmd": str(cmd)[:16], "reason": "panel locked"})
+            self.send({"t": "ack", "id": cid, "ok": False, "msg": "LOCKED - turn the key to operate"}); return
         try:
             if cmd == "start":
                 r = d.start_logging("tft"); ok = d.state == "LOGGING"

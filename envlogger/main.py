@@ -60,6 +60,12 @@ class Daemon:
         g = self.cfg["gpio"]
         self.led = StatusLED(g["led_red"], g["led_yellow"], g["led_green"], g["led_blue"], g["led_active_high"]); self.led.start()
         self.button = ControlButton(g["button"], self.toggle_logging, self.request_shutdown, g["hold_time_s"])
+        self.keylock = None
+        lk = self.cfg.get("lockout", {})
+        if lk.get("enabled"):
+            from .lockout import PanelLock
+            self.keylock = PanelLock(lk["gpio"], lk.get("closed_is_locked", True), self._lock_changed)
+            self.faults.set("E57", self.keylock.locked)
         self.gps = GPSClient(self.cfg["gps"]["gpsd_host"], self.cfg["gps"]["gpsd_port"])
         if self.cfg["gps"]["enabled"]: self.gps.start()
         self.bus = None
@@ -75,7 +81,8 @@ class Daemon:
         self.last_motion = {}
         self.last_shock = None
         self._session_size_samples = []
-        self.faults.set("E54", bool(self.led.error or self.button.error), self.led.error or self.button.error or "")
+        gpio_err = self.led.error or self.button.error or (self.keylock.error if self.keylock else None)
+        self.faults.set("E54", bool(gpio_err), gpio_err or "")
         self.audit.record("daemon", "start", {"version": __version__, "host": socket.gethostname()})
 
     # ---------------- sensors ----------------
@@ -238,7 +245,16 @@ class Daemon:
         return f"{b[0]['code']} {b[0]['text']}" if b else None
 
     # ---------------- logging control ----------------
+    def panel_locked(self):
+        return bool(self.keylock and self.keylock.locked)
+
+    def _lock_changed(self, locked):
+        self.faults.set("E57", locked)
+        self.audit.record("key", "panel_locked" if locked else "panel_unlocked")
+
     def toggle_logging(self):
+        if self.panel_locked() and self.cfg.get("lockout", {}).get("lock_button"):
+            self.audit.record("button", "press_ignored", {"reason": "panel locked"}); return
         with self.lock:
             if self.state == "LOGGING": self.stop_logging("button")
             elif self.state in ("READY", "ERROR", "SAFE_REMOVE"): self.start_logging("button")
@@ -597,6 +613,7 @@ class Daemon:
                 "gps_connected": self.gps.connected, "gps_enabled": self.cfg["gps"]["enabled"], "led_error": self.led.error, "button_error": self.button.error, "sensor_errors": self.sensor_errors,
                 "settings": cfgmod.runtime_snapshot(self.cfg), "cpu_temp_c": cpu_temp_c(), "throttled": throttled_hex(),
                 "faults": self.faults.active(), "usb": self.usb_status(),
+                "panel_locked": self.panel_locked(), "lockout_error": self.keylock.error if self.keylock else None,
                 "display": {"link_ok": self.display.error is None, "error": self.display.error, "port": self.display.port,
                             "tft": self.display.remote, "screen": self.display.screen} if self.display else None,
                 "uptime_s": time.monotonic()}

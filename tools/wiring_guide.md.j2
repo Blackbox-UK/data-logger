@@ -43,11 +43,12 @@ Only the HAT uses pins 8, 10 and 12 (UART, time pulse). Everything else is wired
 | 27, 28 | 0, 1 | HAT EEPROM | **nothing** |
 | 32 | {{ cfg.rtc.sda_gpio }} | bit-bang I2C SDA | DS3231 module SDA |
 | 33 | {{ cfg.rtc.scl_gpio }} | bit-bang I2C SCL | DS3231 module SCL |
-| 34 | GND | ground | DS3231 module GND |
+| 34 | GND | ground | DS3231 module GND · lock-out key switch (other side) |
+| 36 | {{ cfg.lockout.gpio }} | input, pull-up | lock-out key switch (closed = LOCKED) |
 | 39 | GND | ground | TFT43 GND (RS232 header) |
-| 19, 21, 23, 24, 26, 29, 30, 31, 35, 36, 37, 38, 40 | — | spare | — |
+| 19, 21, 23, 24, 26, 29, 30, 31, 35, 37, 38, 40 | — | spare | — |
 
-Spare GPIOs for future use: 5, 6, 7, 8, 9, 10, 11, 16, 19, 20, 21, 26. (SPI0 and GPIO16/20/21 were freed when the OLED and encoder were dropped in 0.9.0.)
+Spare GPIOs for future use: 5, 6, 7, 8, 9, 10, 11, 19, 20, 21, 26. (SPI0 and GPIO16/20/21 were freed when the OLED and encoder were dropped in 0.9.0.)
 
 ## 3. Module by module
 
@@ -132,9 +133,28 @@ daemon running, swap RX2/TX2 — crossing them is harmless. The panel's own USB-
 port for its firmware SD-card alternative and is **not** the link. Panel current is about 250 mA; the
 Pi 3B+'s 5 V rail copes, but count it in the supply budget.
 
-Optional: the TFT43 has unpopulated `ENC` pads (ENA PA8, ENB PC9, BTN PC8) next to a round footprint;
-a plain rotary encoder soldered there is read by the firmware as an alternative to touch. Not fitted
-by default.
+**Rotary encoder.** The TFT43 assembly's encoder sits on the board's `ENC` pads (ENA PA8, ENB PC9,
+BTN PC8) and is read by the panel firmware — nothing to wire to the Pi. Turn = change tab, press =
+activate, long press = pin. Touch and encoder are equivalent.
+
+### 3.7a Lock-out key switch
+A two-position key switch (key removable in both positions, e.g. a 19 mm panel-mount "on/off" key
+switch) stops shock and vibration operating the panel once the logger is set up and running:
+
+| Key switch terminal | To |
+|---|---|
+| one side | pin 36 (GPIO{{ cfg.lockout.gpio }}, internal pull-up) |
+| other side | pin 34 (GND) |
+
+Key turned to **RUN closes the contacts = LOCKED**: the panel keeps displaying but touch and encoder
+do nothing, the daemon refuses START/STOP/SHUTDOWN from the panel, and a padlock shows in the panel
+header and on the web Status page; `E57 PANEL LOCKED` (INFO) sits in the HOME ticker as a reminder.
+Key to **SET/OFF opens = unlocked**. The web interface is never locked (it is how you recover if the
+key is lost), and the physical button stays live unless `lockout.lock_button = true`. Mount the switch
+on the enclosure next to the panel; no debounce parts needed (100 ms in software). If the switch is
+wired the other way round or you prefer open = locked, set `lockout.closed_is_locked = false` rather
+than rewiring. A broken wire reads open, i.e. **unlocked** — the key is a convenience guard, not a
+safety interlock.
 
 ### 3.8 Uputronics GPS/RTC HAT
 Plugs onto the breakout's top pins; takes 3V3, 5V, I2C1 (0x42 GPS, 0x52 RTC — unused), UART pins 8/10,
@@ -152,7 +172,7 @@ connector. The Pi's own power switch sits on the supply. The button is start/sto
 | UART0 | 8/10 | GPS receiver (115200) |
 | USB | any Pi USB-A | USB-to-TTL adapter → TFT43 front panel (115200, `/dev/envlogger-tft`) |
 | 1-Wire | 7 | DS18B20(s) |
-| GPIO | 11, 13, 15, 16, 18, 22 | button, DHT22, LEDs |
+| GPIO | 11, 13, 15, 16, 18, 22, 36 | button, DHT22, LEDs, lock-out key |
 
 ## 5. Bench check order (before closing the box)
 1. `sudo i2cdetect -y 1` → `68` (IMU), `42` (GPS), `UU`/`52` (HAT RTC, unused).

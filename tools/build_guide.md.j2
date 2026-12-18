@@ -46,6 +46,7 @@ LEDs (red, yellow, green, blue), a web interface on a fixed IP for setup and dow
 | LED green | {{ cfg.gpio.led_green }} | {{ pin(cfg.gpio.led_green) }} | 330 Ω → green LED anode; cathode → GND |
 | LED blue | {{ cfg.gpio.led_blue }} | {{ pin(cfg.gpio.led_blue) }} | 330 Ω → blue LED anode; cathode → GND |
 | RTC SDA / SCL | {{ cfg.rtc.sda_gpio }} / {{ cfg.rtc.scl_gpio }} | {{ pin(cfg.rtc.sda_gpio) }} / {{ pin(cfg.rtc.scl_gpio) }} | DS3231 module, **3V3 supply**, its own pull-ups; charging diode removed for a CR2032 |
+| Lock-out key switch | {{ cfg.lockout.gpio }} | {{ pin(cfg.lockout.gpio) }} | to GND pin 34; closed = panel locked (touch/encoder display-only) |
 | TFT43 front panel | — | USB | USB-to-TTL adapter (3.3 V) to the panel's RS232 header; +5 V from pin 4, GND pin 39 |
 | Reserved | 0, 1 | 27, 28 | HAT ID EEPROM — leave unconnected |
 

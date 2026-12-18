@@ -8,6 +8,17 @@ Operational change log (deployments, firmware versions, settings used, sticks) b
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-18
+### Added
+- **Lock-out key switch** (`[lockout]`, GPIO16 pin 36 to GND): RUN = locked. While locked the daemon
+  refuses every panel command (audited `tft cmd_refused`), `status.locked` tells the panel to ignore
+  touch and encoder, the web Status page shows a padlock, and `E57 PANEL LOCKED` (INFO) sits in the
+  ticker. Optional `lock_button` also ignores the physical button. Web is never locked. Fail-open
+  (GPIO failure → E54, panel unlocked). `envlogger/lockout.py`.
+- Protocol: `status.locked`; firmware contract for the TFT43's own rotary encoder (ENC pads) as an
+  equal to touch (turn = tab, press = activate, hold = pin).
+- Wiring guide §3.7a, BOM 5d, SOP §1.2, build guide table updated; `check_order.py` tracks the key GPIO.
+
 ## [0.9.0] - 2026-12-18
 ### Changed
 - **Front panel is now a BigTreeTech TFT43 V3.0 touch screen** running envlogger's own firmware

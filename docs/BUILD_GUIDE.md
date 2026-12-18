@@ -1,6 +1,6 @@
 # Environmental Data Logger — Build Guide
 
-**Firmware version 0.9.0** · generated 2026-12-18 22:02 UTC from repository state.
+**Firmware version 0.9.1** · generated 2026-12-18 23:12 UTC from repository state.
 This document is regenerated on every release by `tools/release.sh`; do not edit by hand.
 Ordering of install steps and service start-up was verified by `tools/check_order.py`
 (OK; install order: install_packages -> create_users -> install_app -> boot_config -> time_services -> usb_automount -> sudoers -> web -> systemd_enable -> network_static -> firewall; service order: envlogger-gpsconf.service -> envlogger-usb.service -> envlogger.service -> envlogger-web.service).
@@ -45,6 +45,7 @@ LEDs (red, yellow, green, blue), a web interface on a fixed IP for setup and dow
 | LED green | 24 | 18 | 330 Ω → green LED anode; cathode → GND |
 | LED blue | 25 | 22 | 330 Ω → blue LED anode; cathode → GND |
 | RTC SDA / SCL | 12 / 13 | 32 / 33 | DS3231 module, **3V3 supply**, its own pull-ups; charging diode removed for a CR2032 |
+| Lock-out key switch | 16 | 36 | to GND pin 34; closed = panel locked (touch/encoder display-only) |
 | TFT43 front panel | — | USB | USB-to-TTL adapter (3.3 V) to the panel's RS232 header; +5 V from pin 4, GND pin 39 |
 | Reserved | 0, 1 | 27, 28 | HAT ID EEPROM — leave unconnected |
 
@@ -83,8 +84,9 @@ button **RUN / STOP — hold 3 s to shut down** and the USB socket **ENVLOG exFA
 | 4 | M5Stack 6-Axis IMU Unit (MPU6886) | I2C 0x68, Grove |
 | 5 | **MK2** Uputronics GPS/RTC Expansion Board (V6.x) | u-blox M8, RV-3028 RTC, PPS on GPIO18; stacks on the pass-through breakout with the 20 mm standoffs supplied. Needs #6 and #16 |
 | 5a | **MK2** DS3231 + AT24C32 RTC module (ZS-042 type) + CR2032 | Own bit-banged I2C bus on GPIO12/13 (0x68 clashes with the IMU). **Remove the charging diode** for a CR2032, or use a LIR2032. Years of holdover; the HAT's RV-3028 is left unused |
-| 5b | **MK2** BigTreeTech TFT43 V3.0 4.3" 480×272 touch panel (STM32F207, SSD1963, XPT2046) | Front panel, running the `envlogger-tft43` firmware flashed from its SD slot. Needs 5 V (pin 4), GND and the serial link via #5c. 4 wires total |
+| 5b | **MK2** BigTreeTech TFT43 V3.0 4.3" 480×272 touch panel (STM32F207, SSD1963, XPT2046) | Front panel with its rotary encoder on the board's ENC pads, running the `envlogger-tft43` firmware flashed from its SD slot. Needs 5 V (pin 4), GND and the serial link via #5c. 4 wires total |
 | 5c | **MK2** USB-to-TTL serial cable, **3.3 V logic**: DSD TECH SH-U09G (FTDI FT232RNL, 1.8 m, 6 Dupont wires). Alternatives: FT232RL board on 3.3 V, CP2102, CH340 | Pi has no spare hardware UART (the HAT owns pins 8/10). Plugs into a Pi USB-A port; TXD/RXD/GND to the panel's "RS232" header (TTL, not RS-232). udev names it `/dev/envlogger-tft` | 1 |
+| 5d | **MK2** Key switch, 2-position, key removable in both positions, panel mount (e.g. 19 mm ON/OFF keylock, 2 terminals) + 2 keys | Panel lock-out on GPIO16 (pin 36) to GND. RUN = locked. Keep the spare key with the laptop, not the logger | 1 |
 | 5a | *(optional, not fitted)* M5Stack ENV III Unit (SHT30 + QMP6988) | `[env3] enabled = true` adds humidity/pressure on I2C 0x44/0x70 |
 
 ## Extra parts needed
@@ -384,19 +386,13 @@ ODR period relative to each other.
   visible in the web UI, verifiable with `python3 -m envlogger.audit <file> verify`).
 
 ## 7. Changelog (this release)
-## [0.9.0] - 2026-12-18
-### Changed
-- **Front panel is now a BigTreeTech TFT43 V3.0 touch screen** running envlogger's own firmware
-  (separate repository `envlogger-tft43`), replacing the SSD1322 OLED and KY-040 encoder. The daemon
-  publishes newline-delimited JSON over a USB-to-TTL adapter (`/dev/envlogger-tft`, 115200) and
-  accepts `start`/`stop`/`shutdown` from the panel, audited as actor `tft`. Contract: `docs/TFT_PROTOCOL.md` (proto 1).
-- `[display]` config is now `type/port/baud`; `[encoder]` removed. `envlogger/display.py` and
-  `envlogger/encoder.py` replaced by `envlogger/tft.py`.
-- E55 is now **DISPLAY LINK DOWN** (WARN): adapter missing, port error or no ping from the panel for 10 s.
-- The daemon runs on the system Python again: `/opt/envlogger-venv`, luma.oled, python3-pil,
-  python3-spidev and the `spi` group are gone; `python3-serial` added. SPI0 and GPIO 5/6/16/20/21 freed.
-- udev names FTDI (0403:6001, incl. FT232RNL), CP210x and CH340 adapters `/dev/envlogger-tft`;
-  `envlogger.service` allows `char-ttyUSB`/`char-ttyACM` instead of spidev.
-- Wiring guide §3.7, BOM (5b/5c), SOP §1.2, build/deployment guides, README regenerated for the TFT43 +
-  DSD TECH SH-U09G cable (VCC wire left unconnected; panel fed from pin 4).
-- `check_order.py`: SPI leftovers refused; display port must have a udev SYMLINK rule.
+## [0.9.1] - 2026-12-18
+### Added
+- **Lock-out key switch** (`[lockout]`, GPIO16 pin 36 to GND): RUN = locked. While locked the daemon
+  refuses every panel command (audited `tft cmd_refused`), `status.locked` tells the panel to ignore
+  touch and encoder, the web Status page shows a padlock, and `E57 PANEL LOCKED` (INFO) sits in the
+  ticker. Optional `lock_button` also ignores the physical button. Web is never locked. Fail-open
+  (GPIO failure → E54, panel unlocked). `envlogger/lockout.py`.
+- Protocol: `status.locked`; firmware contract for the TFT43's own rotary encoder (ENC pads) as an
+  equal to touch (turn = tab, press = activate, hold = pin).
+- Wiring guide §3.7a, BOM 5d, SOP §1.2, build guide table updated; `check_order.py` tracks the key GPIO.

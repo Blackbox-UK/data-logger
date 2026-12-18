@@ -1,7 +1,7 @@
 {% extends "base.html" %}{% block body %}
 {% if st %}
 <section class="grid">
-<div class="card state-{{ st.state }}"><h2>{{ st.state }}</h2>{% if st.error %}<p class="err">{{ st.error }}</p>{% endif %}
+<div class="card state-{{ st.state }}"><h2>{{ st.state }}{% if st.panel_locked %} <span class="muted" title="key switch in RUN: front panel is display-only">&#128274; panel locked</span>{% endif %}</h2>{% if st.error %}<p class="err">{{ st.error }}</p>{% endif %}
 {% if st.session %}<p>Session <code>{{ st.session }}</code></p>
 <p>Rows: {% for k,v in st.row_counts.items() %}{{ k }}={{ v }} {% endfor %}</p>{% endif %}</div>
 <div class="card"><h3>Storage</h3><p>USB {{ "mounted" if st.usb_mounted else "NOT mounted" }}{% if st.usb and st.usb.mounted %} &middot; {{ '%.1f'|format(st.usb.used_gb) }} / {{ '%.1f'|format(st.usb.total_gb) }} GB used{% if st.usb.hours_left %} &middot; ~{{ '%.0f'|format(st.usb.hours_left) }} h left{% endif %}{% endif %}</p>
@@ -13,6 +13,7 @@
 <div class="card"><h3>System</h3><p>CPU {{ st.cpu_temp_c }} &deg;C &middot; throttled {{ st.throttled }} &middot; up {{ (st.uptime_s // 60)|int }} min</p>
 {% if st.faults %}<div class="card"><h3>Faults</h3><p>{% for f in st.faults %}<span class="f-{{ f.class }}"><b>{{ f.code }}</b> {{ f.text }}</span>{% if not loop.last %} &middot; {% endif %}{% endfor %}</p><p class="muted"><a href="/faults">Faults page</a> for detail and what to check.</p></div>{% endif %}
 {% if st.button_error %}<p class="err">Button disabled: {{ st.button_error }}</p>{% endif %}
+{% if st.lockout_error %}<p class="err">Lock-out key switch disabled (panel unlocked): {{ st.lockout_error }}</p>{% endif %}
 {% if st.led_error %}<p class="err">Status LEDs disabled: {{ st.led_error }}</p>{% endif %}
 {% if st.sensor_errors %}<p class="err">Sensor warnings: {{ st.sensor_errors|join('; ') }}</p>{% endif %}</div>
 </section>

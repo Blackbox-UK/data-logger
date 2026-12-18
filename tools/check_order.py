@@ -105,7 +105,8 @@ def check_consistency(problems):
     boot += rtc.replace("i2c_gpio_sda=", "gpiopin=").replace("i2c_gpio_scl=", "gpiopin=")
     names = ("button", "led_red", "led_yellow", "led_green", "led_blue")
     pins = {k: cfg["gpio"][k] for k in names}
-    pins.update({"dht22": cfg["dht22"]["gpio"], "rtc_sda": cfg["rtc"]["sda_gpio"], "rtc_scl": cfg["rtc"]["scl_gpio"]})
+    pins.update({"dht22": cfg["dht22"]["gpio"], "rtc_sda": cfg["rtc"]["sda_gpio"], "rtc_scl": cfg["rtc"]["scl_gpio"],
+                 "lockout_key": cfg["lockout"]["gpio"]})
     seen = {}
     for n, g in pins.items():
         if g in seen: problems.append(f"GPIO{g} assigned to both {seen[g]} and {n} in envlogger.toml")

@@ -63,6 +63,12 @@ chip = "ds3231"
 sda_gpio = 12                  # pin 32
 scl_gpio = 13                  # pin 33
 
+[lockout]
+enabled = true                 # key switch: locks the TFT43 touch/encoder so shock and vibration cannot act on it
+gpio = 16                      # pin 36, switch to GND (pin 34), internal pull-up
+closed_is_locked = true        # key turned to RUN closes the switch = LOCKED; false inverts
+lock_button = false            # true: the physical start/stop button is ignored while locked as well
+
 [display]
 enabled = true                 # BigTreeTech TFT43 V3.0 touch panel running envlogger-tft43 firmware (MK2)
 type = "tft43"

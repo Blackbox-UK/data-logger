@@ -52,14 +52,19 @@ FOUND` — and the full code list is `FAULT_CODES.md` (web: *Fault codes*). Warn
 power) scroll on the panel's HOME ticker while READY or LOGGING and never stop logging.
 
 ### 1.2 The front panel (touch screen)
-Tabs along the bottom edge select the view: **HOME** (clock, time source, state line, warnings, USB-fill
+**Key switch.** Turn the key to **RUN** once the logger is configured and running: the panel keeps
+showing everything but touch and knob do nothing (padlock in the header; `E57 PANEL LOCKED` in the
+ticker), so knocks and vibration cannot stop a session. Turn to **SET** to operate it. The web page
+always works, key or no key.
+
+Tabs along the bottom edge select the view (or turn the knob; press = activate, hold = pin): **HOME** (clock, time source, state line, warnings, USB-fill
 bar), **TIME** (is my timestamp good?), **GPS**, **SKY** (satellite positions and signal strength — filled
 = in use; G GPS, E Galileo, R GLONASS, S SBAS), **ENV** (live sensor readings — works before logging, so
 use it to check the probes), **MOTION** (live |a|, axes, last shock — use it to check mounting), **USB**
 (stick size, fill, hours left), **FAULTS**, **SYSTEM** (version, IP, CPU, services).
 HOME has **START** / **STOP** buttons that do exactly what the physical button does (STOP asks you to
 confirm); the panel never does anything else to the logger. Auto-returns to HOME after 30 s; touch
-**PIN** to hold a view. A new fault jumps to FAULTS and a red band with the code stays on every view
+**PIN** (or hold the knob) to hold a view. A new fault jumps to FAULTS and a red band with the code stays on every view
 until it clears. **NO LINK TO LOGGER** on the panel means the daemon is not talking to it — the
 LEDs and the web page are still correct; check the USB adapter (E55 on the web Faults page).
 
