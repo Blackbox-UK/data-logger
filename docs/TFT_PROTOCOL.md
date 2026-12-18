@@ -55,7 +55,7 @@ has to do locale, time or unit arithmetic — it prints what it is given.
 ```json
 {"t":"hello","who":"envlogger","ver":"0.9.2","proto":1,
  "screens":["HOME","TIME","GPS","SKY","ENV","MOTION","USB","FAULTS","SYSTEM"],"gps":true,
- "power":{"idle_dim_s":300,"sleep_s":60,"sleep_backlight_pct":0,"wake_on_fault":true}}
+ "power":{"idle_dim_s":300,"sleep_s":60,"sleep_backlight_pct":0,"lock_off_s":10,"wake_on_fault":true}}
 ```
 `gps:false` → firmware hides GPS and SKY tabs. `power` is the panel power policy (§4); the Pi's
 `envlogger.toml` is the single place it is configured.
@@ -189,8 +189,14 @@ answers every `cmd` with an `ack` carrying the same `id` within 2 s; the firmwar
     with `wake_on_fault`, a new FAULT-class code (wakes for `sleep_s`, then sleeps again with the
     red band still shown on wake). On wake the panel sends `power:"full"`, re-inits the controller,
     and redraws from the snapshot the Pi sends.
-  * Lock-out and sleep compose: a locked panel still wakes on touch (to show status and the LOCKED
-    toast) and sleeps again after `sleep_s`.
+  * **LOCK → screen off.** When `status.locked` goes true (any state), the panel shows a full-width
+    banner **"LOCKED — screen off in 10"** counting down `lock_off_s` seconds over the current
+    screen, then goes **fully dark**: backlight 0 % regardless of `sleep_backlight_pct`, SSD1963
+    DISPLAY OFF + SLP IN, rendering stopped, `power:"low"` sent. While locked, a touch or turn is a
+    **peek**: the panel wakes, shows the current screen with the padlock and LOCKED toast, and
+    restarts the `lock_off_s` countdown; it never acts. `wake_on_fault` and state changes away from
+    LOGGING also peek for `lock_off_s` (so SAVING / SAFE TO REMOVE are seen, then it darkens again).
+    `status.locked` going false wakes the panel at once and returns it to the normal idle/sleep rules.
 * The HOME bottom edge carries the USB fill bar 0–100 % whenever `usb.mounted`.
 * With `worst == "FAULT"` a red band with the first FAULT code is drawn on **every** screen.
 * While `state` is `STOPPING` the TFT shows **SAVING — DO NOT REMOVE THE STICK** full-screen and

@@ -8,6 +8,13 @@ Operational change log (deployments, firmware versions, settings used, sticks) b
 
 ## [Unreleased]
 
+## [0.9.3] - 2026-12-18
+### Changed
+- Lock-out now **switches the panel off**: on LOCK the panel shows a 10 s countdown banner then goes
+  fully dark (backlight 0, controller asleep); any touch/turn while locked is a 10 s peek, UNLOCK wakes
+  it at once. `display.lock_off_s` (default 10) sent in `hello.power`. SOP/wiring text now says
+  LOCK/UNLOCK rather than RUN/SET.
+
 ## [0.9.2] - 2026-12-18
 ### Added
 - **Panel low-power mode while LOGGING**: policy in `[display]` (`idle_dim_s`, `sleep_s`,

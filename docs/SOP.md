@@ -56,9 +56,10 @@ power) scroll on the panel's HOME ticker while READY or LOGGING and never stop l
 is the running indication). Touch it or turn the knob to look — that first touch only wakes it. It
 wakes by itself when a session stops or a FAULT appears.
 
-**Key switch.** Turn the key to **RUN** once the logger is configured and running: the panel keeps
-showing everything but touch and knob do nothing (padlock in the header; `E57 PANEL LOCKED` in the
-ticker), so knocks and vibration cannot stop a session. Turn to **SET** to operate it. The web page
+**Key switch.** Turn the key to **LOCK** once the logger is configured and running: the panel counts
+down 10 s and switches **off** (fully dark, not dimmed), and touch and knob do nothing but wake it
+for a 10 s look (padlock in the header; `E57 PANEL LOCKED` in the ticker), so knocks and vibration
+cannot stop a session and the panel draws nothing from the battery. Turn to **SET** to operate it. The web page
 always works, key or no key.
 
 Tabs along the bottom edge select the view (or turn the knob; press = activate, hold = pin): **HOME** (clock, time source, state line, warnings, USB-fill

@@ -1,6 +1,6 @@
 # envlogger MK2 — Wiring Guide
 
-*Firmware 0.9.2 · generated 2026-12-18 23:15 UTC from `config/envlogger.toml`. Regenerated on every release;
+*Firmware 0.9.3 · generated 2026-12-18 23:21 UTC from `config/envlogger.toml`. Regenerated on every release;
 do not edit by hand. Pin numbers are the Pi's physical 40-pin header; GPIO numbers are BCM.*
 
 ## 1. The stack
@@ -146,10 +146,10 @@ switch) stops shock and vibration operating the panel once the logger is set up 
 | one side | pin 36 (GPIO16, internal pull-up) |
 | other side | pin 34 (GND) |
 
-Key turned to **RUN closes the contacts = LOCKED**: the panel keeps displaying but touch and encoder
-do nothing, the daemon refuses START/STOP/SHUTDOWN from the panel, and a padlock shows in the panel
+Key turned to **LOCK closes the contacts = LOCKED**: the panel counts down 10 s and goes fully dark;
+touch and encoder only wake it for a 10 s look and do nothing else, the daemon refuses START/STOP/SHUTDOWN from the panel, and a padlock shows in the panel
 header and on the web Status page; `E57 PANEL LOCKED` (INFO) sits in the HOME ticker as a reminder.
-Key to **SET/OFF opens = unlocked**. The web interface is never locked (it is how you recover if the
+Key to **UNLOCK opens = unlocked** (screen back on at once). The web interface is never locked (it is how you recover if the
 key is lost), and the physical button stays live unless `lockout.lock_button = true`. Mount the switch
 on the enclosure next to the panel; no debounce parts needed (100 ms in software). If the switch is
 wired the other way round or you prefer open = locked, set `lockout.closed_is_locked = false` rather

@@ -1,7 +1,7 @@
 {% extends "base.html" %}{% block body %}
 {% if st %}
 <section class="grid">
-<div class="card state-{{ st.state }}"><h2>{{ st.state }}{% if st.panel_locked %} <span class="muted" title="key switch in RUN: front panel is display-only">&#128274; panel locked</span>{% endif %}</h2>{% if st.error %}<p class="err">{{ st.error }}</p>{% endif %}
+<div class="card state-{{ st.state }}"><h2>{{ st.state }}{% if st.panel_locked %} <span class="muted" title="key in LOCK: panel off, touch only peeks">&#128274; panel locked</span>{% endif %}</h2>{% if st.error %}<p class="err">{{ st.error }}</p>{% endif %}
 {% if st.session %}<p>Session <code>{{ st.session }}</code></p>
 <p>Rows: {% for k,v in st.row_counts.items() %}{{ k }}={{ v }} {% endfor %}</p>{% endif %}</div>
 <div class="card"><h3>Storage</h3><p>USB {{ "mounted" if st.usb_mounted else "NOT mounted" }}{% if st.usb and st.usb.mounted %} &middot; {{ '%.1f'|format(st.usb.used_gb) }} / {{ '%.1f'|format(st.usb.total_gb) }} GB used{% if st.usb.hours_left %} &middot; ~{{ '%.0f'|format(st.usb.hours_left) }} h left{% endif %}{% endif %}</p>

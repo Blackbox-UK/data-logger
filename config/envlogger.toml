@@ -66,7 +66,7 @@ scl_gpio = 13                  # pin 33
 [lockout]
 enabled = true                 # key switch: locks the TFT43 touch/encoder so shock and vibration cannot act on it
 gpio = 16                      # pin 36, switch to GND (pin 34), internal pull-up
-closed_is_locked = true        # key turned to RUN closes the switch = LOCKED; false inverts
+closed_is_locked = true        # key turned to LOCK closes the switch = LOCKED; false inverts
 lock_button = false            # true: the physical start/stop button is ignored while locked as well
 
 [display]
@@ -78,6 +78,7 @@ baud = 115200                  # 8N1; protocol in docs/TFT_PROTOCOL.md
 idle_dim_s = 300               # any state: backlight to 30 % after this long without a touch/turn
 sleep_s = 60                   # while LOGGING: backlight + panel controller off after this long without input
 sleep_backlight_pct = 0        # 0 = backlight fully off while asleep (LEDs still show state); e.g. 5 for a faint glow
+lock_off_s = 10                # key turned to LOCK (any state): on-screen countdown, then screen fully off; a touch while locked = 10 s peek
 wake_on_fault = true           # a new FAULT-class code wakes the panel for sleep_s, then it sleeps again
 
 [gpio]

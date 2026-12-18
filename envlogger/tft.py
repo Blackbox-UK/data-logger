@@ -95,7 +95,8 @@ class TFTLink(threading.Thread):
         return {"t": "hello", "who": "envlogger", "ver": __version__, "proto": PROTO, "screens": SCREENS,
                 "gps": bool(self.d.cfg["gps"]["enabled"]),
                 "power": {"idle_dim_s": int(c.get("idle_dim_s", 300)), "sleep_s": int(c.get("sleep_s", 60)),
-                          "sleep_backlight_pct": int(c.get("sleep_backlight_pct", 0)), "wake_on_fault": bool(c.get("wake_on_fault", True))}}
+                          "sleep_backlight_pct": int(c.get("sleep_backlight_pct", 0)), "lock_off_s": int(c.get("lock_off_s", 10)),
+                          "wake_on_fault": bool(c.get("wake_on_fault", True))}}
 
     def m_status(self):
         d = self.d; now = datetime.now(timezone.utc); st = d.state

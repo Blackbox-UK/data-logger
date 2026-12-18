@@ -1,6 +1,6 @@
 # Environmental Data Logger — Build Guide
 
-**Firmware version 0.9.2** · generated 2026-12-18 23:15 UTC from repository state.
+**Firmware version 0.9.3** · generated 2026-12-18 23:21 UTC from repository state.
 This document is regenerated on every release by `tools/release.sh`; do not edit by hand.
 Ordering of install steps and service start-up was verified by `tools/check_order.py`
 (OK; install order: install_packages -> create_users -> install_app -> boot_config -> time_services -> usb_automount -> sudoers -> web -> systemd_enable -> network_static -> firewall; service order: envlogger-gpsconf.service -> envlogger-usb.service -> envlogger.service -> envlogger-web.service).
@@ -86,7 +86,7 @@ button **RUN / STOP — hold 3 s to shut down** and the USB socket **ENVLOG exFA
 | 5a | **MK2** DS3231 + AT24C32 RTC module (ZS-042 type) + CR2032 | Own bit-banged I2C bus on GPIO12/13 (0x68 clashes with the IMU). **Remove the charging diode** for a CR2032, or use a LIR2032. Years of holdover; the HAT's RV-3028 is left unused |
 | 5b | **MK2** BigTreeTech TFT43 V3.0 4.3" 480×272 touch panel (STM32F207, SSD1963, XPT2046) | Front panel with its rotary encoder on the board's ENC pads, running the `envlogger-tft43` firmware flashed from its SD slot. Needs 5 V (pin 4), GND and the serial link via #5c. 4 wires total |
 | 5c | **MK2** USB-to-TTL serial cable, **3.3 V logic**: DSD TECH SH-U09G (FTDI FT232RNL, 1.8 m, 6 Dupont wires). Alternatives: FT232RL board on 3.3 V, CP2102, CH340 | Pi has no spare hardware UART (the HAT owns pins 8/10). Plugs into a Pi USB-A port; TXD/RXD/GND to the panel's "RS232" header (TTL, not RS-232). udev names it `/dev/envlogger-tft` | 1 |
-| 5d | **MK2** Key switch, 2-position, key removable in both positions, panel mount (e.g. 19 mm ON/OFF keylock, 2 terminals) + 2 keys | Panel lock-out on GPIO16 (pin 36) to GND. RUN = locked. Keep the spare key with the laptop, not the logger | 1 |
+| 5d | **MK2** Key switch, 2-position, key removable in both positions, panel mount (e.g. 19 mm ON/OFF keylock, 2 terminals) + 2 keys | Panel lock-out on GPIO16 (pin 36) to GND. LOCK = closed = locked, screen off. Keep the spare key with the laptop, not the logger | 1 |
 | 5a | *(optional, not fitted)* M5Stack ENV III Unit (SHT30 + QMP6988) | `[env3] enabled = true` adds humidity/pressure on I2C 0x44/0x70 |
 
 ## Extra parts needed
@@ -386,10 +386,9 @@ ODR period relative to each other.
   visible in the web UI, verifiable with `python3 -m envlogger.audit <file> verify`).
 
 ## 7. Changelog (this release)
-## [0.9.2] - 2026-12-18
-### Added
-- **Panel low-power mode while LOGGING**: policy in `[display]` (`idle_dim_s`, `sleep_s`,
-  `sleep_backlight_pct`, `wake_on_fault`) is sent to the panel in `hello.power`; after `sleep_s`
-  without input the panel blanks (backlight off, SSD1963 asleep) and reports `power:"low"`, on which
-  the daemon drops to a 0.2 Hz `status` heartbeat plus `faults` on change. Any touch/turn (swallowed),
-  a state change away from LOGGING, or a new FAULT wakes it; `power:"full"` gets a fresh snapshot.
+## [0.9.3] - 2026-12-18
+### Changed
+- Lock-out now **switches the panel off**: on LOCK the panel shows a 10 s countdown banner then goes
+  fully dark (backlight 0, controller asleep); any touch/turn while locked is a 10 s peek, UNLOCK wakes
+  it at once. `display.lock_off_s` (default 10) sent in `hello.power`. SOP/wiring text now says
+  LOCK/UNLOCK rather than RUN/SET.

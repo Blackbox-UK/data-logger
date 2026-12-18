@@ -46,7 +46,7 @@ FAULTS = {
     "E54": ("GPIO UNAVAILABLE", FAULT, "LED/button GPIO backend failed"),
     "E55": ("DISPLAY LINK DOWN", WARN, "TFT43 panel not responding - adapter, cable or firmware (web/LED still show state)"),
     "E56": ("WEB SERVICE DOWN", WARN, "web interface socket absent"),
-    "E57": ("PANEL LOCKED", INFO, "key switch in RUN - front panel and encoder are display-only"),
+    "E57": ("PANEL LOCKED", INFO, "key in LOCK - panel off, touch/encoder wake it for a look only"),
 }
 
 BLOCKING_CATEGORIES = {"1", "2", "5"}   # FAULTs here stop a session starting; 4x does not (time stays RTC-quality)
