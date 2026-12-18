@@ -191,7 +191,7 @@ def audit():
 @app.route("/docs/<name>")
 def docs(name):
     files = {"changelog": "CHANGELOG.md", "guide": "docs/BUILD_GUIDE.md", "security": "docs/SECURITY.md",
-             "bom": "docs/BOM.md", "sop": "docs/SOP.md", "sop-time": "docs/SOP_TIME.md", "quickstart": "docs/QUICK_START.md", "gps-first-boot": "docs/GPS_FIRST_BOOT.md"}
+             "bom": "docs/BOM.md", "sop": "docs/SOP.md", "sop-time": "docs/SOP_TIME.md", "quickstart": "docs/QUICK_START.md", "gps-first-boot": "docs/GPS_FIRST_BOOT.md", "wiring": "docs/WIRING_GUIDE.md"}
     if name not in files: abort(404)
     try:
         with open(os.path.join(REPO, files[name])) as f: text = f.read()

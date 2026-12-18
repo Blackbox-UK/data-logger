@@ -8,6 +8,12 @@ Operational change log (deployments, firmware versions, settings used, sticks) b
 
 ## [Unreleased]
 
+## [0.6.4] - 2026-12-18
+### Added
+- `docs/WIRING_GUIDE.md`, generated from the config on every release: stack order, full header map,
+  per-module wiring tables (DS18B20, DHT22, IMU, DS3231, button, LEDs, OLED, HAT, power), bus/address
+  summary, bench check order. Served in the web UI under *Wiring*.
+
 ## [0.6.3] - 2026-12-18
 ### Added
 - Battery-backed **DS3231** RTC module as the single system RTC (`[rtc]` section): bit-banged I2C on

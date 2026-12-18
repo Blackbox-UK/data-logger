@@ -18,6 +18,7 @@ status LEDs, HTTPS web UI on 192.168.7.1.
 
 MK2 timestamps come from GPS+PPS with the HAT's RTC as fallback; the MK1 operator time note (`docs/SOP_TIME.md`) remains the fallback procedure.
 
+* **Wiring (pin by pin):** `docs/WIRING_GUIDE.md` — regenerated every release.
 * **Operators:** `docs/QUICK_START.md` (one page) and `docs/SOP.md` (full procedure)
 * **Deployment guide (step by step):** `docs/DEPLOYMENT_GUIDE.md` — regenerated every release.
 * **Build guide (design, pin-out, LED codes):** `docs/BUILD_GUIDE.md` — regenerated every release.

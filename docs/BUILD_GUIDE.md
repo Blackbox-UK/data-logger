@@ -1,6 +1,6 @@
 # Environmental Data Logger — Build Guide
 
-**Firmware version 0.6.3** · generated 2026-12-18 18:12 UTC from repository state.
+**Firmware version 0.6.4** · generated 2026-12-18 18:15 UTC from repository state.
 This document is regenerated on every release by `tools/release.sh`; do not edit by hand.
 Ordering of install steps and service start-up was verified by `tools/check_order.py`
 (OK; install order: install_packages -> create_users -> install_app -> boot_config -> time_services -> usb_automount -> sudoers -> web -> systemd_enable -> network_static -> firewall; service order: envlogger-gpsconf.service -> envlogger-usb.service -> envlogger.service -> envlogger-web.service).
@@ -387,13 +387,8 @@ ODR period relative to each other.
   visible in the web UI, verifiable with `python3 -m envlogger.audit <file> verify`).
 
 ## 7. Changelog (this release)
-## [0.6.3] - 2026-12-18
+## [0.6.4] - 2026-12-18
 ### Added
-- Battery-backed **DS3231** RTC module as the single system RTC (`[rtc]` section): bit-banged I2C on
-  GPIO12/13 via `i2c-rtc-gpio` (it is 0x68, the IMU's address, so it cannot share bus 1). Installer
-  writes `config-envlogger-rtc.txt` from the config and removes `fake-hwclock` whenever an RTC exists;
-  the HAT's RV-3028 is no longer bound (one RTC, no probe-order ambiguity). CR2032 holdover: years.
-- `verify.sh`: exactly one RTC, it is the DS3231, kernel set the clock from it, no oscillator/low
-  warnings. `check_order.py` pin bookkeeping rewritten to cover DHT22, RTC, OLED and SPI pins.
-### Notes
-- Remove the ZS-042 module's charging diode before fitting a CR2032 (or use a LIR2032).
+- `docs/WIRING_GUIDE.md`, generated from the config on every release: stack order, full header map,
+  per-module wiring tables (DS18B20, DHT22, IMU, DS3231, button, LEDs, OLED, HAT, power), bus/address
+  summary, bench check order. Served in the web UI under *Wiring*.

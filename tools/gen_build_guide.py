@@ -81,7 +81,10 @@ def main():
         pin=lambda g: PIN.get(g, "?"), pi_user=PI_USER, profile=profile, auto_steps=auto, files=files, lang=lang,
         runtime_keys=sorted(cfgmod.RUNTIME_KEYS), runtime_values={k: cfgmod.get(cfg, k) for k in cfgmod.RUNTIME_KEYS})
     (ROOT / "docs/DEPLOYMENT_GUIDE.md").write_text(out2)
-    print(report); print(f"wrote docs/BUILD_GUIDE.md and docs/DEPLOYMENT_GUIDE.md for v{version}")
+    out3 = env.get_template("wiring_guide.md.j2").render(
+        version=version, generated=time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()), cfg=cfg, pin=lambda g: PIN.get(g, "?"))
+    (ROOT / "docs/WIRING_GUIDE.md").write_text(out3)
+    print(report); print(f"wrote docs/BUILD_GUIDE.md, docs/DEPLOYMENT_GUIDE.md and docs/WIRING_GUIDE.md for v{version}")
     return 0
 
 if __name__ == "__main__":

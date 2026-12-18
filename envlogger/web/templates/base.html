@@ -3,7 +3,7 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}"></head><body>
 <header><strong>envlogger</strong> v{{ version }} &middot; {{ user }}
 <nav><a href="/">Status</a><a href="/time">Time</a><a href="/gps">GPS</a><a href="/settings">Settings</a>
-<a href="/sessions">Sessions</a><a href="/audit">Audit</a><a href="/docs/guide">Build guide</a>
+<a href="/sessions">Sessions</a><a href="/audit">Audit</a><a href="/docs/wiring">Wiring</a><a href="/docs/guide">Build guide</a>
 <a href="/docs/quickstart">Quick start</a><a href="/docs/sop">SOP</a><a href="/docs/changelog">Changelog</a><a href="/docs/security">Security</a></nav></header>
 <main>
 {% with msgs = get_flashed_messages(with_categories=true) %}{% for cat, m in msgs %}
