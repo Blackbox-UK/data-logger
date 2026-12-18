@@ -134,7 +134,7 @@ READY (green LED if time is good, yellow if not) → if
 | Red + blue flashing together | Stopping: flushing files, writing manifest, unmounting — do not pull the stick |
 | Green + blue flashing together | USB unmounted — safe to remove |
 | All four steady | Shutting down — wait 20 s, then remove power |
-| Red ×N + pause | Fault in category N: 1 storage · 2 sensors · 3 time · 4 GPS · 5 system — exact code on the OLED / web (see `FAULT_CODES.md`) |
+| Red steady | A fault is active — read the code on the OLED or the web **Faults** page (`FAULT_CODES.md`) |
 | Red slow blink | Internal error before the fault registry started — check `journalctl -u envlogger` |
 
 ### 5.2 Button

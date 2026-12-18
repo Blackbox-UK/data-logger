@@ -20,12 +20,8 @@ PATTERNS = {
     "stopping":      [("magenta", 0.2), ("off", 0.2)],               # red+blue flash: flushing/unmounting
     "safe_remove":   [("cyan", 0.5), ("off", 0.5)],                  # green+blue flash: safe to pull the stick
     "shutdown":      [("white", 1.0)],                               # all four steady
-    # Fault categories (see faults.py): red flashes = category digit, then pause
-    "err_cat1":      [("red", 0.2), ("off", 0.2)] * 1 + [("off", 1.2)],   # storage
-    "err_cat2":      [("red", 0.2), ("off", 0.2)] * 2 + [("off", 1.2)],   # sensors
-    "err_cat3":      [("red", 0.2), ("off", 0.2)] * 3 + [("off", 1.2)],   # time
-    "err_cat4":      [("red", 0.2), ("off", 0.2)] * 4 + [("off", 1.2)],   # GPS
-    "err_cat5":      [("red", 0.2), ("off", 0.2)] * 5 + [("off", 1.2)],   # system
+    # Any FAULT-class code active: red steady. The code itself is on the OLED / web Faults page.
+    "fault":         [("red", 1.0)],
     "err_internal":  [("red", 0.5), ("off", 0.5)],
 }
 

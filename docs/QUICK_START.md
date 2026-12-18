@@ -4,6 +4,8 @@
 
 ## The four lights (panel labels: FAULT · CLOCK NOT SET · READY · LOGGING)
 
+The lights say *what state*; the small screen says *why*. Red on = look at the screen.
+
 **Single lights**
 | Light | What it means | What to do |
 |---|---|---|
@@ -11,12 +13,8 @@
 | **CLOCK NOT SET** (yellow) steady | MK2: no GPS lock yet. MK1: clock not set since power-on | MK2: wait outdoors (1 min for green, up to 12 for PPS). MK1: fine to log — **write the time on the run sheet** |
 | **LOGGING** (blue) heartbeat — a blink every second | Recording | Leave it alone. Do not remove the stick or the power |
 | **LOGGING** (blue) heartbeat with a yellow blink after each | Recording, clock not set | As above — your written times matter |
-| **FAULT** (red) 1 flash, pause | Storage: no stick, wrong label, full, write error | The display shows the exact code (E1x); insert / reformat / swap the stick |
-| **FAULT** (red) 2 flashes | Sensor: IMU not found / I2C bus missing | Check the IMU lead; display shows E2x |
-| **FAULT** (red) 3 flashes | Time | Set the clock from the browser or wait for GPS |
-| **FAULT** (red) 4 flashes | GPS: gpsd or receiver not responding (logging still allowed) | Check HAT seating / antenna; display shows E4x |
-| **FAULT** (red) 5 flashes | System: power, GPIO, internal error | Display shows E5x; see the web Status page |
-| **FAULT** (red) slow steady blink | Internal software fault | Power-cycle once; if it repeats, maintainer |
+| **FAULT** (red) steady | A fault is active | **Read the display** — it shows the code and text, e.g. `E10 NO USB STICK` — or the web *Faults* page. Codes: FAULT_CODES.md |
+| **FAULT** (red) slow blink | Software failed before it could say why | Power-cycle once; if it repeats, maintainer |
 
 **Combinations** (two or more lights together)
 | Lights | What it means | What to do |

@@ -1,9 +1,10 @@
 # envlogger — Fault codes
 
-*Firmware 0.7.0 · generated from `envlogger/faults.py`; do not edit by hand.*
+*Firmware 0.7.1 · generated from `envlogger/faults.py`; do not edit by hand.*
 
-Shown on the OLED, the web Status page, `events.log` and the audit log. The **first digit is the category**
-and is what the red FAULT LED flashes (1 storage · 2 sensors · 3 time · 4 GPS · 5 system).
+Shown on the OLED, the web **Faults** page, `events.log` and the audit log. The first digit is the category
+(1 storage · 2 sensors · 3 time · 4 GPS · 5 system). The red FAULT LED is lit whenever a FAULT-class code is
+active - it says *read the display or the Faults page*, nothing more.
 **FAULT** in categories 1, 2 and 5 blocks starting a session; a category-4 FAULT does not (time stays
 RTC-quality). **WARN** and **INFO** never stop logging.
 
@@ -38,10 +39,10 @@ RTC-quality). **WARN** and **INFO** never stop logging.
 | E56 | WEB SERVICE DOWN | WARN | web interface socket absent |
 
 ## What to do, by category
-| Red flashes | Category | First thing to check |
-|---|---|---|
-| 1 | Storage | stick in? labelled ENVLOG, exFAT? not full? |
-| 2 | Sensors | IMU Grove lead (white=SDA, yellow=SCL), then `i2cdetect -y 1` |
-| 3 | Time | set the clock from the browser, or give the GPS sky |
-| 4 | GPS | HAT seated, antenna connected, `journalctl -u gpsd -b` |
-| 5 | System | power supply; web Status page; `journalctl -u envlogger -b` |
+| Category | First thing to check |
+|---|---|
+| 1 Storage | stick in? labelled ENVLOG, exFAT? not full? |
+| 2 Sensors | IMU Grove lead (white=SDA, yellow=SCL), then `i2cdetect -y 1` |
+| 3 Time | set the clock from the browser, or give the GPS sky |
+| 4 GPS | HAT seated, antenna connected, `journalctl -u gpsd -b` |
+| 5 System | power supply; web Faults page; `journalctl -u envlogger -b` |

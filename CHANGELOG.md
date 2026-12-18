@@ -8,6 +8,13 @@ Operational change log (deployments, firmware versions, settings used, sticks) b
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-18
+### Changed
+- Red FAULT LED is now a single indication (steady = a FAULT-class code is active; read the OLED or
+  the web Faults page). Category flash counts dropped.
+- New web **Faults** page: live active-fault table with age, detail and what-to-check per category,
+  plus the full code table grouped by category. Status page shows a one-line summary linking to it.
+
 ## [0.7.0] - 2026-12-18
 ### Added
 - **Fault registry** (`envlogger/faults.py`): 26 coded conditions E10–E56 in five categories with

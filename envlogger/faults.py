@@ -1,7 +1,8 @@
 """Fault registry: one table of codes, one active set, four outputs (LED, display, web, logs).
 
-Code = E<category><n>. The category digit is what the red LED flashes, so the LED alone gives
-the category when the display cannot be read. Classes:
+Code = E<category><n>; the category digit groups the codes (1 storage, 2 sensors, 3 time, 4 GPS,
+5 system). The red FAULT LED is a single indication - "a FAULT-class code is active, read the
+display or the web Faults page" - it does not encode the number. Classes:
   FAULT - something the operator must act on; for storage/sensor/system categories it also
           blocks starting a session.
   WARN  - logging runs; shown on display/web, written to events/audit.

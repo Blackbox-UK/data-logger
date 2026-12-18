@@ -44,12 +44,8 @@ Panel labels, left to right: **FAULT** (red) · **CLOCK NOT SET** (yellow) · **
 | Stopping | FAULT + LOGGING flashing together | Files being flushed, checksums written, stick unmounted (a few seconds) | Wait — pulling the stick now can lose the last second and the manifest |
 | Safe to remove | READY + LOGGING flashing together | Stick unmounted | Remove the stick. Inserting a stick returns to Ready |
 | Shutting down | all four steady | Clean shutdown in progress after a 3 s hold | Wait 20 s, then remove power |
-| Fault, category 1 | FAULT ×1 then pause | Storage: no stick (E10), not ENVLOG (E11), full (E12), write error (E13) | Display shows the code; §8 for sticks |
-| Fault, category 2 | FAULT ×2 | Sensors: I2C bus (E20) or IMU (E21) missing — blocks logging. DS18B20/DHT22 missing are warnings only | Check the IMU lead; §9 |
-| Fault, category 3 | FAULT ×3 | Time problems (rare as a FAULT) | Browser time or GPS |
-| Fault, category 4 | FAULT ×4 | gpsd or receiver not responding (E40/E41). Logging still allowed; time is RTC-quality | HAT seating, antenna |
-| Fault, category 5 | FAULT ×5 | System: GPIO (E54), internal (E53); power/thermal are warnings | Web Status page |
-| Internal fault | FAULT slow blink | Software error before the fault registry is up | Power-cycle; if it repeats, maintainer |
+| Fault | FAULT steady | A FAULT-class code is active (storage E1x, sensor E2x, system E5x block logging; GPS E4x does not) | Read the code on the OLED or the web **Faults** page; `FAULT_CODES.md` says what to check |
+| Internal fault | FAULT slow blink | Software error before the fault registry started | Power-cycle; if it repeats, maintainer |
 
 The OLED and the web Status page show the same state in words, with the fault **code** — e.g. `E21 IMU NOT
 FOUND` — and the full code list is `FAULT_CODES.md` (web: *Fault codes*). Warnings (E2x sensor, E3x time, E5x

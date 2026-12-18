@@ -141,9 +141,7 @@ class Daemon:
     @property
     def error_code(self):
         w = self.faults.worst()
-        if w and w["class"] == faults.FAULT:
-            return f"err_cat{faults.category(w['code'])}"
-        return "err_internal"
+        return "fault" if (w and w["class"] == faults.FAULT) else "err_internal"
 
     def _fault_changed(self, action, code, detail):
         text = faults.FAULTS[code][0]

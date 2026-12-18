@@ -141,6 +141,21 @@ def gps_apply():
         flash(f"receiver update failed: {e}", "err")
     return redirect(url_for("gps_page"))
 
+@app.route("/faults")
+def faults_page():
+    try: f = rpc("faults"); err = None
+    except Exception as e: f, err = {"active": [], "table": {}}, str(e)
+    hints = {"1": "USB stick: inserted? labelled ENVLOG, exFAT? not full?", "2": "Sensor wiring: IMU Grove lead (white=SDA, yellow=SCL); i2cdetect -y 1",
+             "3": "Set the clock from the browser (Time page) or give the GPS sky view", "4": "GPS HAT seated? antenna connected? journalctl -u gpsd -b",
+             "5": "Power supply / lead; journalctl -u envlogger -b"}
+    cats = {"1": "Storage", "2": "Sensors", "3": "Time", "4": "GPS", "5": "System"}
+    return render_template("faults.html", active=f["active"], table=f["table"], hints=hints, cats=cats, err=err)
+
+@app.route("/api/faults")
+def api_faults():
+    try: return jsonify(rpc("faults")["active"])
+    except Exception as e: return jsonify({"error": str(e)}), 503
+
 @app.route("/settings")
 def settings():
     st, err = _status_or_none()

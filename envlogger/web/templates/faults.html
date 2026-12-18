@@ -1,0 +1,19 @@
+{% extends "base.html" %}{% block body %}
+<h2>Faults</h2>
+<div class="card" id="active-card">
+ <h3>Active now <span class="muted" id="f-count">({{ active|length }})</span></h3>
+ <table id="f-active"><tr><th>Code</th><th>Class</th><th>Text</th><th>Since</th><th>Detail</th><th>What to check</th></tr>
+ {% for f in active %}<tr class="f-{{ f.class }}"><td><b>{{ f.code }}</b></td><td>{{ f.class }}</td><td>{{ f.text }}</td><td class="since" data-ts="{{ f.since }}"></td><td class="muted">{{ f.detail }}</td><td class="muted">{{ hints[f.code[1]] }}</td></tr>{% endfor %}
+ {% if not active %}<tr><td colspan="6" class="ok">No faults</td></tr>{% endif %}</table>
+ <p class="muted">The red FAULT light is on whenever a <b>FAULT</b>-class code is active; the OLED shows the code. WARN and INFO never stop logging. Raise/clear events are in the <a href="/audit">audit log</a> and each session's <code>events.log</code>.</p>
+</div>
+<div class="card"><h3>All codes</h3>
+{% for cat, name in cats.items() %}
+<h4>{{ cat }}x — {{ name }} <span class="muted">— {{ hints[cat] }}</span></h4>
+<table><tr><th>Code</th><th>Display text</th><th>Class</th><th>Meaning</th></tr>
+{% for code, row in table.items() if code[1] == cat %}<tr class="f-{{ row.class }}"><td><b>{{ code }}</b></td><td>{{ row.text }}</td><td>{{ row.class }}</td><td>{{ row.meaning }}</td></tr>{% endfor %}</table>
+{% endfor %}
+<p class="muted"><b>FAULT</b> in categories 1, 2 and 5 blocks starting a session; a category-4 FAULT does not (time falls back to RTC quality). Generated from <code>envlogger/faults.py</code>.</p>
+</div>
+<script src="{{ url_for('static', filename='faults.js') }}"></script>
+{% endblock %}

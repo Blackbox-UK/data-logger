@@ -1,6 +1,6 @@
 # Environmental Data Logger — Build Guide
 
-**Firmware version 0.7.0** · generated 2026-12-18 18:32 UTC from repository state.
+**Firmware version 0.7.1** · generated 2026-12-18 18:37 UTC from repository state.
 This document is regenerated on every release by `tools/release.sh`; do not edit by hand.
 Ordering of install steps and service start-up was verified by `tools/check_order.py`
 (OK; install order: install_packages -> display_venv -> create_users -> install_app -> boot_config -> time_services -> usb_automount -> sudoers -> web -> systemd_enable -> network_static -> firewall; service order: envlogger-gpsconf.service -> envlogger-usb.service -> envlogger.service -> envlogger-web.service).
@@ -307,7 +307,7 @@ READY (green LED if time is good, yellow if not) → if
 | Red + blue flashing together | Stopping: flushing files, writing manifest, unmounting — do not pull the stick |
 | Green + blue flashing together | USB unmounted — safe to remove |
 | All four steady | Shutting down — wait 20 s, then remove power |
-| Red ×N + pause | Fault in category N: 1 storage · 2 sensors · 3 time · 4 GPS · 5 system — exact code on the OLED / web (see `FAULT_CODES.md`) |
+| Red steady | A fault is active — read the code on the OLED or the web **Faults** page (`FAULT_CODES.md`) |
 | Red slow blink | Internal error before the fault registry started — check `journalctl -u envlogger` |
 
 ### 5.2 Button
@@ -389,22 +389,9 @@ ODR period relative to each other.
   visible in the web UI, verifiable with `python3 -m envlogger.audit <file> verify`).
 
 ## 7. Changelog (this release)
-## [0.7.0] - 2026-12-18
-### Added
-- **Fault registry** (`envlogger/faults.py`): 26 coded conditions E10–E56 in five categories with
-  FAULT/WARN/INFO classes; one active set drives the LED, OLED, web Status page, `events.log` and the
-  audit log. Category-1/2/5 FAULTs block a session; category 4 (GPS) does not. `docs/FAULT_CODES.md`
-  is generated from the table.
-- **OLED display driver** (`envlogger/display.py`, luma.oled SSD1322 over SPI0, DC GPIO5, RES GPIO6):
-  BOOT / READY (large UTC clock, time source, GPS, USB) / LOGGING (session, elapsed, rows, peak g) /
-  STOPPING / SAFE TO REMOVE / SHUTDOWN / FAULT (code, text, hint, cycling) screens; WARN/INFO ticker;
-  contrast dim after idle and 1-px drift. Runs from `/opt/envlogger-venv` (new `display_venv` install
-  step); the daemon is unaffected if the display fails (E55).
-- `dtparam=spi=on`; `spi` group and `/dev/spidev0.*` for the daemon; `fonts-dejavu-core`.
+## [0.7.1] - 2026-12-18
 ### Changed
-- **Red LED now flashes the fault category** (1 storage · 2 sensors · 3 time · 4 GPS · 5 system)
-  instead of the four MK1 codes. Quick Start, SOP and label card text updated.
-- Sensor warnings (DS18B20/DHT22 missing) no longer delay READY at boot; only blocking faults retry.
-- Daemon threads are guarded: an unhandled exception raises E53 and stops the session cleanly.
-### Notes
-- Display and fault logic verified with the luma emulator; first run on the real OLED pending.
+- Red FAULT LED is now a single indication (steady = a FAULT-class code is active; read the OLED or
+  the web Faults page). Category flash counts dropped.
+- New web **Faults** page: live active-fault table with age, detail and what-to-check per category,
+  plus the full code table grouped by category. Status page shows a one-line summary linking to it.
