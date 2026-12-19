@@ -105,8 +105,9 @@ No resistor. Test: hold it and `pinctrl get {{ cfg.gpio.button }}` reads `lo`.
 Long leg = anode. Active high.
 
 ### 3.7 Front panel — BigTreeTech TFT43 V3.0 touch screen (envlogger-tft43 firmware)
-The panel runs envlogger's own firmware (separate repository `envlogger-tft43`; flash it from the
-panel's SD card as `BIGTREE_TFT43_V3.0.envlogger-<ver>.bin` — see that repo's FLASH guide). It talks
+The panel runs envlogger's own firmware from this repository (`tft43-firmware/`, built by GitHub
+Actions; flash it from the panel's SD card as `BIGTREE_TFT43_V3.0.envlogger-<ver>.bin` — see
+`tft43-firmware/flashing/FLASH_TFT43.md`). The panel and logger versions must match. It talks
 to the daemon over the 5-pin **"RS232"** header, which is **3.3 V TTL despite the label — never
 connect a real RS-232 (±12 V) adapter.**
 

@@ -14,7 +14,7 @@ status LEDs, HTTPS web UI on 192.168.7.1.
 | LEDs red / yellow / green / blue | active high, 330 Ω | GPIO22/23/24/25 (pins 15/16/18/22) |
 | Uputronics GPS/RTC HAT (**MK2**) | UART + PPS + I2C 0x42/0x52 | GPIO14/15 (pins 8/10), GPIO18 (pin 12); `[gps] enabled = true` |
 | DS3231 RTC module + CR2032 (**MK2**) | bit-banged I2C | SDA GPIO12 (32), SCL GPIO13 (33), 3V3 — single system RTC |
-| BigTreeTech TFT43 V3.0 touch front panel (**MK2**, own firmware) | USB-to-TTL adapter | `/dev/envlogger-tft`, 115200; 5 V from pin 4 — `docs/TFT_PROTOCOL.md` |
+| BigTreeTech TFT43 V3.0 touch front panel (**MK2**, firmware in `tft43-firmware/`) | USB-to-TTL adapter | `/dev/envlogger-tft`, 115200; 5 V from pin 4 — `docs/TFT_PROTOCOL.md` |
 
 MK2 timestamps come from GPS+PPS with the HAT's RTC as fallback; the MK1 operator time note (`docs/SOP_TIME.md`) remains the fallback procedure.
 

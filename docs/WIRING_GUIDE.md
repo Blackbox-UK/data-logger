@@ -1,6 +1,6 @@
 # envlogger MK2 — Wiring Guide
 
-*Firmware 0.9.4 · generated 2026-12-18 23:30 UTC from `config/envlogger.toml`. Regenerated on every release;
+*Firmware 0.10.0 · generated 2026-12-19 00:25 UTC from `config/envlogger.toml`. Regenerated on every release;
 do not edit by hand. Pin numbers are the Pi's physical 40-pin header; GPIO numbers are BCM.*
 
 ## 1. The stack
@@ -105,8 +105,9 @@ No resistor. Test: hold it and `pinctrl get 17` reads `lo`.
 Long leg = anode. Active high.
 
 ### 3.7 Front panel — BigTreeTech TFT43 V3.0 touch screen (envlogger-tft43 firmware)
-The panel runs envlogger's own firmware (separate repository `envlogger-tft43`; flash it from the
-panel's SD card as `BIGTREE_TFT43_V3.0.envlogger-<ver>.bin` — see that repo's FLASH guide). It talks
+The panel runs envlogger's own firmware from this repository (`tft43-firmware/`, built by GitHub
+Actions; flash it from the panel's SD card as `BIGTREE_TFT43_V3.0.envlogger-<ver>.bin` — see
+`tft43-firmware/flashing/FLASH_TFT43.md`). The panel and logger versions must match. It talks
 to the daemon over the 5-pin **"RS232"** header, which is **3.3 V TTL despite the label — never
 connect a real RS-232 (±12 V) adapter.**
 

@@ -1,6 +1,6 @@
 # Environmental Data Logger — Build Guide
 
-**Firmware version 0.9.4** · generated 2026-12-18 23:30 UTC from repository state.
+**Firmware version 0.10.0** · generated 2026-12-19 00:25 UTC from repository state.
 This document is regenerated on every release by `tools/release.sh`; do not edit by hand.
 Ordering of install steps and service start-up was verified by `tools/check_order.py`
 (OK; install order: install_packages -> create_users -> install_app -> boot_config -> time_services -> usb_automount -> sudoers -> web -> systemd_enable -> network_static -> firewall; service order: envlogger-gpsconf.service -> envlogger-usb.service -> envlogger.service -> envlogger-web.service).
@@ -84,7 +84,7 @@ button **RUN / STOP — hold 3 s to shut down** and the USB socket **ENVLOG exFA
 | 4 | M5Stack 6-Axis IMU Unit (MPU6886) | I2C 0x68, Grove |
 | 5 | **MK2** Uputronics GPS/RTC Expansion Board (V6.x) | u-blox M8, RV-3028 RTC, PPS on GPIO18; stacks on the pass-through breakout with the 20 mm standoffs supplied. Needs #6 and #16 |
 | 5a | **MK2** DS3231 + AT24C32 RTC module (ZS-042 type) + CR2032 | Own bit-banged I2C bus on GPIO12/13 (0x68 clashes with the IMU). **Remove the charging diode** for a CR2032, or use a LIR2032. Years of holdover; the HAT's RV-3028 is left unused |
-| 5b | **MK2** BigTreeTech TFT43 V3.0 4.3" 480×272 touch panel (STM32F207, SSD1963, XPT2046) | Front panel with its rotary encoder on the board's ENC pads, running the `envlogger-tft43` firmware flashed from its SD slot. Needs 5 V (pin 4), GND and the serial link via #5c. 4 wires total |
+| 5b | **MK2** BigTreeTech TFT43 V3.0 4.3" 480×272 touch panel (STM32F207, SSD1963, XPT2046) | Front panel with its rotary encoder on the board's ENC pads, running the `tft43-firmware` build from this repo, flashed from its SD slot. Needs 5 V (pin 4), GND and the serial link via #5c. 4 wires total |
 | 5c | **MK2** USB-to-TTL serial cable, **3.3 V logic**: DSD TECH SH-U09G (FTDI FT232RNL, 1.8 m, 6 Dupont wires). Alternatives: FT232RL board on 3.3 V, CP2102, CH340 | Pi has no spare hardware UART (the HAT owns pins 8/10). Plugs into a Pi USB-A port; TXD/RXD/GND to the panel's "RS232" header (TTL, not RS-232). udev names it `/dev/envlogger-tft` | 1 |
 | 5d | **MK2** Key switch, 2-position, key removable in both positions, panel mount (e.g. 19 mm ON/OFF keylock, 2 terminals) + 2 keys | Panel lock-out on GPIO16 (pin 36) to GND. LOCK = closed = locked, screen off. Keep the spare key with the laptop, not the logger | 1 |
 | 5a | *(optional, not fitted)* M5Stack ENV III Unit (SHT30 + QMP6988) | `[env3] enabled = true` adds humidity/pressure on I2C 0x44/0x70 |
@@ -386,7 +386,19 @@ ODR period relative to each other.
   visible in the web UI, verifiable with `python3 -m envlogger.audit <file> verify`).
 
 ## 7. Changelog (this release)
-## [0.9.4] - 2026-12-18
-### Fixed
-- `status` is pushed immediately on a key change and on every daemon state change, so a dark panel
-  sees UNLOCK / STOPPING without waiting for the 5 s low-power heartbeat.
+## [0.10.0] - 2026-12-19
+### Added
+- **Front-panel firmware** `tft43-firmware/` for the BigTreeTech TFT43 V3.0, derived from the
+  MKS-DLC32-CNC TFT43 pendant (GPL-3.0 hardware layer: SSD1963/FSMC, XPT2046, USART2, BTT
+  bootloader layout and calibration storage). New: `proto.c` (newline-JSON reader for
+  TFT_PROTOCOL v1, UTF-8 symbol folding), `ui.c` (nine tab screens, confirm dialogs, toast, fault
+  jump, auto-home, PIN, encoder, lock behaviour), `power.c` (idle dim, LOGGING sleep, LOCK
+  countdown → fully off, wake rules), backlight PWM on TIM4/PD12, SSD1963 sleep, encoder polling
+  (ENA PA8 / ENB PC9 / BTN PC8), four DejaVu Sans Mono Bold fonts.
+- PC simulator `tft43-firmware/sim` doubles as the test suite (60+ checks: messages sent, confirm
+  gating, locked/asleep never command, countdown/sleep/wake timing, junk tolerance, link loss) and
+  renders every screen to PNG; `tools/release.sh` runs it. GitHub Actions workflow builds the
+  `.bin` (named `BIGTREE_TFT43_V3.0.envlogger-<VERSION>.bin` from the repo VERSION) and uploads it
+  with the screenshots.
+- `tft43-firmware/flashing/FLASH_TFT43.md`; wiring guide, BOM, README and protocol doc now point
+  at the in-repo firmware (no separate repository).

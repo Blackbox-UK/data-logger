@@ -5,8 +5,8 @@ envlogger's own firmware. The Pi daemon is the **source of truth**; the TFT only
 it is sent and **asks** for actions. Nothing the TFT does can affect logging except the three
 commands below, every one of which is audited on the Pi as actor `tft`.
 
-This document is the contract. It is kept identical in both repositories
-(`data-logger/docs/TFT_PROTOCOL.md` and `envlogger-tft43/PROTOCOL.md`); a change bumps `proto`.
+This document is the contract between `envlogger/tft.py` (Pi) and `tft43-firmware/src/proto.c`
+(panel), both in this repository and released under one version number; a breaking change bumps `proto`.
 
 ## 1. Link
 
