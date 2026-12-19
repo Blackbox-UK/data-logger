@@ -38,7 +38,7 @@ LEDs (red, yellow, green, blue), a web interface on a fixed IP for setup and dow
 | I2C1 SDA / SCL | 2 / 3 | 3 / 5 | {% if profile == "gps" %}GPS 0x42, RTC 0x52, {% endif %}{% if cfg.env3.enabled %}SHT30 0x44, QMP6988 0x70, {% endif %}MPU6886 0x68 (Grove white = SDA, yellow = SCL) |
 | 1-Wire | 4 | 7 | DS18B20 data (yellow) + 4.7 kΩ to 3V3 |
 | DHT22 data | {{ cfg.dht22.gpio }} | {{ pin(cfg.dht22.gpio) }} | DHT22 DATA + 10 kΩ to 3V3 (omit if the module has one) |
-| UART TXD / RXD | 14 / 15 | 8 / 10 | {% if profile == "gps" %}GPS HAT (do not connect anything else){% else %}reserved for a future GPS HAT — leave free{% endif %} |
+| UART TXD / RXD | 14 / 15 | 8 / 10 | {% if profile == "gps" %}GPS HAT (do not connect anything else){% else %}reserved for the GPS HAT — leave free{% endif %} |
 | PPS | 18 | 12 | {% if profile == "gps" %}GPS HAT time pulse (do not connect anything else){% else %}reserved — leave free{% endif %} |
 | Button | {{ cfg.gpio.button }} | {{ pin(cfg.gpio.button) }} | Momentary switch to GND (internal pull-up) |
 | LED red | {{ cfg.gpio.led_red }} | {{ pin(cfg.gpio.led_red) }} | 330 Ω → red LED anode; cathode → GND |

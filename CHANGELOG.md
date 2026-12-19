@@ -8,6 +8,14 @@ Operational change log (deployments, firmware versions, settings used, sticks) b
 
 ## [Unreleased]
 
+## [0.10.2] - 2026-12-19
+### Changed
+- `DEPLOYMENT_GUIDE.md` is now the complete bare-metal-to-running procedure for **both** the Pi and
+  the TFT43 panel: procedure map, Part 1 steps 11a–11c (key switch, panel power, SH-U09G serial
+  cable), new Part 6b (flash the panel from its SD slot, prove it alone, connect, verify versions),
+  Part 8 panel/key/sleep acceptance tests, panel troubleshooting rows, Part 11 re-flash on update.
+  Stale "future GPS HAT" wording removed from the deployment and build guides.
+
 ## [0.10.1] - 2026-12-19
 ### Changed
 - Panel font is now **Roboto Mono Bold** (OFL 1.1; TTF and licence vendored in

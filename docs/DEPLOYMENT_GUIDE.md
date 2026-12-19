@@ -1,12 +1,26 @@
-# envlogger — Step-by-Step Deployment Guide
+# envlogger — Step-by-Step Deployment Guide (Pi + TFT43 front panel)
 
-**Firmware 0.10.1** · generated 2026-12-19 01:00 UTC. Companion to `BUILD_GUIDE.md` (design,
-pin-out, BOM, LED codes). This document is the *procedure*: follow it top to bottom on a
-bench with the laptop next to the Pi. Every script and configuration file it uses is
-printed in full in Appendix A, so the unit can be rebuilt from this document alone.
+**Release 0.10.2** · generated 2026-12-19 15:42 UTC. Companion to `BUILD_GUIDE.md` (design,
+pin-out, BOM, LED codes) and `WIRING_GUIDE.md`. This document is the *procedure*, from a blank
+microSD card and an unflashed panel to a unit that has logged its first session: follow it top
+to bottom on a bench with the laptop next to the Pi. Every script and configuration file it uses
+is printed in full in Appendix A, so the unit can be rebuilt from this document alone.
 Regenerated automatically by `tools/release.sh`; do not edit by hand.
 
-Time required: about 2 hours the first time, 30 minutes for later units.
+Time required: about 2½ hours the first time, 40 minutes for later units.
+
+**Map of the procedure**
+
+| Part | What | Needs |
+|---|---|---|
+| 1 | Wire the Pi stack, sensors, LEDs, button, RTC, key switch, panel power and serial cable | bench, unpowered |
+| 2–3 | Flash Raspberry Pi OS, first boot on the house network, update | internet |
+| 4–5 | Install envlogger, reboot onto the fixed address 192.168.7.1, `verify.sh` | laptop ↔ Pi direct |
+| 6 | Format the USB stick | — |
+| 6b | **Flash the TFT43 panel firmware**, connect it, confirm the link | microSD card, 5 V |
+| 7 | Web UI first login, GPS/time, settings | browser |
+| 8 | First logging test from the button **and** from the panel; key switch | — |
+| 9–11 | Optional read-only root, troubleshooting, updating (Pi and panel together) | — |
 
 ---
 
@@ -24,14 +38,20 @@ with WinSCP) for the command line. Linux/macOS users can use `scp`/`ssh` and the
 strong one — it is the only thing protecting the shell — and record it in your unit log.
 
 **Files to have in a folder on the laptop** (e.g. `Documents\envlogger\`)
-- `envlogger-0.10.1.tar.gz` — the release tarball. Transfer it **as one file**; do not unpack it
+- `envlogger-0.10.2.tar.gz` — the release tarball. Transfer it **as one file**; do not unpack it
   on Windows (that loses Linux permissions and can change line endings).
 - This guide.
 
 **Build profile: `gps`.** GPS HAT fitted.
 
 **This build**: Pi 3B+ · DS18B20 (GPIO4) · DHT22 (GPIO27) · MPU6886 IMU (I2C) · button (GPIO17) ·
-LEDs R/Y/G/B (GPIO22–25). GPS HAT is a future addition; its pins stay free.
+LEDs R/Y/G/B (GPIO22–25) · DS3231 RTC (GPIO12/13) · lock-out key
+(GPIO16) · **BigTreeTech TFT43 V3.0 touch front panel** on a USB-to-TTL cable (`/dev/envlogger-tft`) ·
+Uputronics GPS/RTC HAT (UART pins 8/10, PPS GPIO18).
+
+**Panel firmware**: `BIGTREE_TFT43_V3.0.envlogger-0.10.2.bin` — built by GitHub Actions for
+every release (*Actions → TFT43 front-panel firmware → artifact*), or `make` in `tft43-firmware/`.
+**The panel and the Pi must run the same release number**; the panel's SYSTEM screen shows both.
 
 **Supported boards**: Pi 4B (as designed), Pi 3B/3B+ (recommended for lower power and heat), Pi 2B
 (32-bit OS; keep `imu.rate_hz` ≤ 500). The boot configuration adapts to the model automatically.
@@ -83,8 +103,18 @@ Work with the Pi **unpowered**. Tick each line.
    Bare 4-pin sensor: add 10 kΩ between DATA and 3V3 and leave the third pin unconnected.
    3-pin module board: the pull-up is already fitted. Mount it outside the enclosure.
 10. ☐ Active GPS antenna to the HAT's SMA. Route the lead so it has sky view.
-11. ☐ Do **not** connect anything to pins 8, 10, 12, 27, 28 (UART, PPS, HAT EEPROM — kept free for a future HAT).
-12. ☐ Enclosure: mount the stack, fit glands, panel RJ45 and USB couplers, LEDs and button
+11. ☐ Do **not** connect anything to pins 8, 10, 12, 27, 28 (UART, PPS, HAT EEPROM — the HAT owns them).
+11a. ☐ **Lock-out key switch**: one terminal → GPIO16 (pin 36), the other → GND (pin 34).
+    Key turned to LOCK must *close* the contacts (check with a meter); if your switch is the other way
+    round, set `lockout.closed_is_locked = false` in Part 7 rather than rewiring.
+11b. ☐ **Front panel power**: TFT43 "RS232" header **+5V → pin 4 (5 V)** and **GND → pin 39**, via the
+    breakout. The header is printed `RST · RX2 · TX2 · GND · +5V` on the board — read the silkscreen,
+    don't trust the cable colours. RST stays unconnected.
+11c. ☐ **Front panel serial** (DSD TECH SH-U09G or any 3.3 V FTDI/CP2102/CH340 cable — **never** a real
+    RS-232 ±12 V adapter): cable **TXD → RX2**, cable **RXD → TX2**, cable **GND → GND** on the same
+    header. Leave the cable's **red VCC (5 V)**, CTS and RTS wires unconnected and insulated. Plug the USB
+    end into any Pi USB-A port. Label the lead "TFT" at both ends.
+12. ☐ Enclosure: mount the stack, fit glands, panel RJ45 and USB couplers, LEDs, button, key switch and the TFT43
     in the lid. IMU on a rigid plate to the test article; DHT22 outside the Pi's warm air.
 13. ☐ Visual check for shorts on the breakout; confirm no LED is wired to 5V.
 14. ☐ After Part 5, before closing the enclosure: `sudo i2cdetect -y 1` must show `68`. An empty
@@ -125,12 +155,12 @@ On the laptop, open **Raspberry Pi Imager**.
 ## Part 4 — Install the software
 
 1. **Transfer the tarball with WinSCP**: in the right-hand pane you are in `/home/logger`. Drag
-   `envlogger-0.10.1.tar.gz` from the left pane (laptop) to the right pane. Transfer mode must be
+   `envlogger-0.10.2.tar.gz` from the left pane (laptop) to the right pane. Transfer mode must be
    *Binary* (WinSCP shows it in the transfer dialog). Wait for it to finish (~120 kB, instant).
 2. **Unpack and install** in the PuTTY window:
    ```
    pi$ sudo mkdir -p /opt/envlogger
-   pi$ sudo tar xzf ~/envlogger-0.10.1.tar.gz --strip-components=1 -C /opt/envlogger
+   pi$ sudo tar xzf ~/envlogger-0.10.2.tar.gz --strip-components=1 -C /opt/envlogger
    pi$ cd /opt/envlogger && sudo ./scripts/install.sh
    ```
    The installer prints a banner naming the wired interface and warning that the address becomes
@@ -155,10 +185,10 @@ On the laptop, open **Raspberry Pi Imager**.
 | 11 | `firewall` — Firewall, sysctl hardening, SSH settings | silent; `sshd -t` and `nft -c` validate the files; then the *Install complete* box |
 
 
-Linux/macOS alternative: `./scripts/deploy.sh envlogger.local envlogger-0.10.1.tar.gz` does
+Linux/macOS alternative: `./scripts/deploy.sh envlogger.local envlogger-0.10.2.tar.gz` does
 steps 1–2 in one go over `scp`/`ssh`.
 
-→ ends with a boxed **Install complete (v0.10.1). Now: sudo reboot** message. If you do not see it,
+→ ends with a boxed **Install complete (v0.10.2). Now: sudo reboot** message. If you do not see it,
 read `/var/log/envlogger/install.log` — the last lines say which step failed and why.
 
 **Important:** from the next reboot the Pi has the fixed address **192.168.7.1** and no
@@ -201,6 +231,46 @@ pi$ sudo /opt/envlogger/scripts/prepare-usb.sh /dev/sda
 
 Insert the stick: within 3 s the **green** (or yellow) LED should come on. `verify.sh` now passes the
 USB line. Record the stick serial in `docs/DEPLOYMENT_LOG.md`.
+
+---
+
+## Part 6b — Flash and connect the TFT43 front panel
+
+The panel runs envlogger's own firmware; it is flashed from its **own microSD slot**, not from the Pi.
+Do this **before** connecting the serial cable, so the first thing you see proves the panel alone.
+
+1. **Get the file**: `BIGTREE_TFT43_V3.0.envlogger-0.10.2.bin` for *this* release
+   (GitHub → *Actions* → the *TFT43 front-panel firmware* run for tag `v0.10.2` → artifact; or build it
+   with `make` in `tft43-firmware/`). The version in the filename must equal the Pi's `VERSION`.
+2. **Card**: format a microSD (≤ 32 GB) as **FAT32**, copy the `.bin` to the **root** of the card,
+   nothing else. **Don't rename it** — the panel's bootloader only takes names starting
+   `BIGTREE_TFT43_V3.0` and ending `.bin`.
+3. **Flash**: panel **unpowered** → insert the card → power the panel (the Pi's 5 V from step 11b is
+   fine, or any 5 V bench supply; D6 red = power, D4 red = card seen). A progress bar runs for about
+   10 s, then the **envlogger** splash appears. Nothing after 20 s → power off, re-seat the card firmly,
+   power on; the bootloader occasionally misses the card. The file on the card is renamed `.CUR`
+   when it has been flashed. Remove the card; it is not needed to run.
+4. **Touch calibration**: a panel calibrated under BTT's or the CNC firmware keeps its calibration.
+   If three crosses appear, tap each in turn. To redo it later, hold a finger on the screen during the
+   splash, or SYSTEM → *calibrate touch*.
+5. **Panel alone**: with no serial cable the panel must show **NO LINK TO LOGGER** within 5 s of the
+   splash. That proves LCD, touch controller, font and the link watchdog. Turn the encoder — nothing
+   should happen yet (no screens without a link).
+6. **Connect the serial cable** (step 11c) with the Pi running (Part 5 done). Within 2 s the panel
+   shows **HOME** with the clock, the time source and the state the LEDs show. If instead it stays on
+   NO LINK: swap the two data wires at the panel end (crossing TX/RX is harmless), then
+   `pi$ ls -l /dev/envlogger-tft` — if the symlink is missing, `lsusb` must list the FTDI/CP210x/CH340
+   device; if it lists but no symlink, the chip is not in `99-envlogger-usb.rules` (add its
+   `idVendor:idProduct` line). The web **Faults** page shows **E55 DISPLAY LINK DOWN** while the Pi
+   cannot hear the panel; it clears within 10 s of the link coming up.
+7. **Check**: SYSTEM tab → `logger v0.10.2`, `panel fw v0.10.2`, `proto 1 ►`. Tap through all nine
+   tabs; each should populate within a second. `verify.sh` now passes *TFT43 adapter present* and
+   *TFT43 link up*.
+8. **Panel does not come back after sleep / LOCK** (screen stays black on touch or UNLOCK): the LEDs and
+   web page are unaffected; power-cycle the panel and report it — it is the SSD1963 wake sequence in
+   `lcd_sleep()`. **Encoder turns the tabs the wrong way**: note it; the sign is one line in
+   `encoder_read()`. **Screen stays dark or inverted brightness**: backlight PWM polarity on PD12,
+   also one line. These three are the only untested-on-hardware areas of the panel firmware.
 
 ---
 
@@ -255,8 +325,21 @@ USB line. Record the stick serial in `docs/DEPLOYMENT_LOG.md`.
    - `sha256sum -c manifest.sha256` → all `OK` (Windows: `certutil -hashfile <file> SHA256`).
 
 4. Reinsert the stick — green LED returns. Web UI → Sessions shows the run.
-5. Hold the button 3 s → all four LEDs steady → wait 20 s → remove power. Re-apply power and confirm it
-   returns to READY on its own. Add a line to `docs/DEPLOYMENT_LOG.md`.
+5. **Same again from the panel**: HOME → **START LOGGING** (one touch) → state LOGGING on the panel,
+   blue heartbeat on the LEDs. Watch MOTION while you tap the enclosure. After 30 s touch **STOP** →
+   the confirm dialog → **YES, STOP** → the panel goes full-screen **SAVING — DO NOT REMOVE THE STICK**,
+   then SAFE TO REMOVE. Try it with the encoder too: press = STOP dialog, turn to YES, press.
+   Audit page must show `tft start` and `tft stop` with actor `tft`.
+6. **Key switch**: start a session, turn the key to **LOCK** → padlock in the panel header, amber
+   "LOCKED — screen off in 10" countdown, then the screen goes fully dark; the blue LED keeps beating.
+   Touch the screen → it wakes for 10 s showing the LOCKED toast and **does not stop logging**; the
+   web Faults page lists **E57 PANEL LOCKED** (INFO). Turn the key to **UNLOCK** → screen on at once.
+   Audit shows `key panel_locked` / `key panel_unlocked`. Stop the session from the button.
+7. **Panel sleep**: with a session running and the key unlocked, leave the panel alone for 60 s → it
+   goes dark (power saving). A touch wakes it without acting; stopping the session wakes it by itself.
+8. Hold the button 3 s → all four LEDs steady, panel shows SHUTDOWN → wait 20 s → remove power.
+   Re-apply power and confirm it returns to READY on its own, panel following within seconds.
+   Add a line to `docs/DEPLOYMENT_LOG.md` (Pi serial, stick serial, panel flashed version, key sense).
 
 ---
 
@@ -304,6 +387,13 @@ deployment log. To update software later: disable the overlay, reboot, update, r
 | Image uses dhcpcd, not NetworkManager (`systemctl status dhcpcd` active) | — | `install.sh` writes `/etc/dhcpcd.conf` instead; check the `# envlogger static` block is there |
 | Windows doesn't show the stick (Pi mounts it fine) | `sudo sfdisk -l /dev/sda` type is *Linux filesystem* | `sudo sfdisk --part-type /dev/sda 1 EBD0A0A2-B9E5-4433-87C0-68B6B72699C7` (Microsoft basic data); `prepare-usb.sh` does this since 0.5.10 |
 | Laptop gets no address (169.254.x.x) | `pi$ systemctl status dnsmasq; journalctl -u dnsmasq` | Set the laptop to 192.168.7.2/24 manually as a workaround; dnsmasq needs eth0 link up and port 67 open in nftables |
+| Panel: NO LINK TO LOGGER, daemon running | `ls -l /dev/envlogger-tft`; `lsusb`; web Faults shows E55 | No symlink → cable chip not in udev rules or cable not plugged; symlink present → swap RX2/TX2 wires; `journalctl -u envlogger -b \| grep -i tft` for open/write errors |
+| Panel: shows HOME but START does nothing, toast shows a fault code | that code on the web Faults page | The Pi refused — a FAULT blocks sessions. Same answer the button gives |
+| Panel: every touch shows "LOCKED" | key position; web Status padlock | Key is in LOCK (or wired the other sense — set `lockout.closed_is_locked = false`) |
+| Panel: web Status says *Lock-out key switch disabled* | `journalctl -u envlogger -b \| grep -i lock-out` | GPIO16 not available (E54); panel stays unlocked — fail-open by design |
+| Panel: versions differ on SYSTEM screen | `cat /opt/envlogger/VERSION` vs panel | Re-flash the panel with this release's `.bin` (Part 6b); proto mismatch is shown, not fatal |
+| Panel: stays dark after sleep or UNLOCK | LEDs/web fine? | Power-cycle the panel; report — `lcd_sleep()` wake timing |
+| Panel: progress bar never appears when flashing | card format, filename | FAT32 (not exFAT), ≤ 32 GB, file in root, name begins `BIGTREE_TFT43_V3.0`; re-seat the card |
 | Need internet for apt | — | Plug into the router and: `pi$ sudo nmcli con add type ethernet ifname eth0 con-name tmp-dhcp ipv4.method auto && sudo nmcli con up tmp-dhcp`; afterwards `sudo nmcli con delete tmp-dhcp` and reboot |
 
 ---
@@ -319,10 +409,14 @@ deployment log. To update software later: disable the overlay, reboot, update, r
 in `/opt/envlogger.prev-<old>`, re-runs the installer and writes a `software_update` audit record.
 Re-run `verify.sh` afterwards. Read the new release's `CHANGELOG.md` section first for any
 manual steps.
+3. **Re-flash the panel** with the same release's `BIGTREE_TFT43_V3.0.envlogger-<new>.bin` (Part 6b,
+   steps 1–3). The Pi and the panel are released together; a version mismatch is shown on the
+   panel's SYSTEM screen. The protocol tolerates additive changes, so an old panel keeps working
+   on a new Pi until you get to it — but don't leave it that way.
 
 ---
 
-## Appendix A — Every script and configuration file (v0.10.1)
+## Appendix A — Every script and configuration file (v0.10.2)
 
 
 ### `scripts/install.sh`

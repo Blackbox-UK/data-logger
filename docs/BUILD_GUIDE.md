@@ -1,6 +1,6 @@
 # Environmental Data Logger — Build Guide
 
-**Firmware version 0.10.1** · generated 2026-12-19 01:00 UTC from repository state.
+**Firmware version 0.10.2** · generated 2026-12-19 15:42 UTC from repository state.
 This document is regenerated on every release by `tools/release.sh`; do not edit by hand.
 Ordering of install steps and service start-up was verified by `tools/check_order.py`
 (OK; install order: install_packages -> create_users -> install_app -> boot_config -> time_services -> usb_automount -> sudoers -> web -> systemd_enable -> network_static -> firewall; service order: envlogger-gpsconf.service -> envlogger-usb.service -> envlogger.service -> envlogger-web.service).
@@ -386,8 +386,10 @@ ODR period relative to each other.
   visible in the web UI, verifiable with `python3 -m envlogger.audit <file> verify`).
 
 ## 7. Changelog (this release)
-## [0.10.1] - 2026-12-19
+## [0.10.2] - 2026-12-19
 ### Changed
-- Panel font is now **Roboto Mono Bold** (OFL 1.1; TTF and licence vendored in
-  `tft43-firmware/tools/fonts/`) instead of DejaVu Sans Mono Bold. `gen_fonts.py` auto-fits the
-  point size to the cell width so any monospace TTF can be dropped in.
+- `DEPLOYMENT_GUIDE.md` is now the complete bare-metal-to-running procedure for **both** the Pi and
+  the TFT43 panel: procedure map, Part 1 steps 11a–11c (key switch, panel power, SH-U09G serial
+  cable), new Part 6b (flash the panel from its SD slot, prove it alone, connect, verify versions),
+  Part 8 panel/key/sleep acceptance tests, panel troubleshooting rows, Part 11 re-flash on update.
+  Stale "future GPS HAT" wording removed from the deployment and build guides.
