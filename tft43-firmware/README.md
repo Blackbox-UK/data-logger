@@ -21,7 +21,7 @@ screenshots as an artifact; that is the build of record. Locally:
 sudo apt install gcc-arm-none-eabi libnewlib-arm-none-eabi   # or the xPack toolchain
 make            # firmware
 make sim        # PC simulator: runs the UI against a scripted logger stream, writes sim/out/*.png
-make fonts      # regenerate src/fonts.c from DejaVu Sans Mono Bold (needs python3-pil)
+make fonts      # regenerate src/fonts.c from tools/fonts/RobotoMono-Bold.ttf (needs python3-pil)
 ```
 
 `make sim` is also a test: it checks what the panel sends (hello, ping, cmd, power, screen),
@@ -45,7 +45,7 @@ power the panel, 10 s. Going back to BTT's stock firmware is the same procedure 
 | `src/lcd_stm32.c` | SSD1963 over FSMC, sleep in/out |
 | `src/touch_stm32.c` | XPT2046, BTT-compatible calibration in flash sector 1 |
 | `src/uart_stm32.c` | USART2 PA2/PA3, interrupt ring buffers |
-| `src/gfx.c`, `src/fonts.c` | drawing primitives, 4-bpp DejaVu Sans Mono Bold fonts (generated) |
+| `src/gfx.c`, `src/fonts.c` | drawing primitives, 4-bpp Roboto Mono Bold fonts (generated from `tools/fonts/`) |
 | `sim/` | PC build of ui/proto/power/gfx against stub hardware; `sim_main.c` is the test script |
 | `ld/`, `vendor/` | linker script for the app at 0x08008000; CMSIS + ST StdPeriph (unchanged) |
 

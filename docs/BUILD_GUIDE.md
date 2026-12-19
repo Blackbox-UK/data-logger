@@ -1,6 +1,6 @@
 # Environmental Data Logger — Build Guide
 
-**Firmware version 0.10.0** · generated 2026-12-19 00:25 UTC from repository state.
+**Firmware version 0.10.1** · generated 2026-12-19 01:00 UTC from repository state.
 This document is regenerated on every release by `tools/release.sh`; do not edit by hand.
 Ordering of install steps and service start-up was verified by `tools/check_order.py`
 (OK; install order: install_packages -> create_users -> install_app -> boot_config -> time_services -> usb_automount -> sudoers -> web -> systemd_enable -> network_static -> firewall; service order: envlogger-gpsconf.service -> envlogger-usb.service -> envlogger.service -> envlogger-web.service).
@@ -386,19 +386,8 @@ ODR period relative to each other.
   visible in the web UI, verifiable with `python3 -m envlogger.audit <file> verify`).
 
 ## 7. Changelog (this release)
-## [0.10.0] - 2026-12-19
-### Added
-- **Front-panel firmware** `tft43-firmware/` for the BigTreeTech TFT43 V3.0, derived from the
-  MKS-DLC32-CNC TFT43 pendant (GPL-3.0 hardware layer: SSD1963/FSMC, XPT2046, USART2, BTT
-  bootloader layout and calibration storage). New: `proto.c` (newline-JSON reader for
-  TFT_PROTOCOL v1, UTF-8 symbol folding), `ui.c` (nine tab screens, confirm dialogs, toast, fault
-  jump, auto-home, PIN, encoder, lock behaviour), `power.c` (idle dim, LOGGING sleep, LOCK
-  countdown → fully off, wake rules), backlight PWM on TIM4/PD12, SSD1963 sleep, encoder polling
-  (ENA PA8 / ENB PC9 / BTN PC8), four DejaVu Sans Mono Bold fonts.
-- PC simulator `tft43-firmware/sim` doubles as the test suite (60+ checks: messages sent, confirm
-  gating, locked/asleep never command, countdown/sleep/wake timing, junk tolerance, link loss) and
-  renders every screen to PNG; `tools/release.sh` runs it. GitHub Actions workflow builds the
-  `.bin` (named `BIGTREE_TFT43_V3.0.envlogger-<VERSION>.bin` from the repo VERSION) and uploads it
-  with the screenshots.
-- `tft43-firmware/flashing/FLASH_TFT43.md`; wiring guide, BOM, README and protocol doc now point
-  at the in-repo firmware (no separate repository).
+## [0.10.1] - 2026-12-19
+### Changed
+- Panel font is now **Roboto Mono Bold** (OFL 1.1; TTF and licence vendored in
+  `tft43-firmware/tools/fonts/`) instead of DejaVu Sans Mono Bold. `gen_fonts.py` auto-fits the
+  point size to the cell width so any monospace TTF can be dropped in.

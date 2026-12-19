@@ -8,6 +8,12 @@ Operational change log (deployments, firmware versions, settings used, sticks) b
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-19
+### Changed
+- Panel font is now **Roboto Mono Bold** (OFL 1.1; TTF and licence vendored in
+  `tft43-firmware/tools/fonts/`) instead of DejaVu Sans Mono Bold. `gen_fonts.py` auto-fits the
+  point size to the cell width so any monospace TTF can be dropped in.
+
 ## [0.10.0] - 2026-12-19
 ### Added
 - **Front-panel firmware** `tft43-firmware/` for the BigTreeTech TFT43 V3.0, derived from the
