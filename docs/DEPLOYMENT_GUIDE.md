@@ -1,6 +1,6 @@
 # envlogger — Step-by-Step Deployment Guide (Pi + TFT43 front panel)
 
-**Release 0.10.2** · generated 2026-12-19 15:42 UTC. Companion to `BUILD_GUIDE.md` (design,
+**Release 0.11.0** · generated 2026-12-20 19:37 UTC. Companion to `BUILD_GUIDE.md` (design,
 pin-out, BOM, LED codes) and `WIRING_GUIDE.md`. This document is the *procedure*, from a blank
 microSD card and an unflashed panel to a unit that has logged its first session: follow it top
 to bottom on a bench with the laptop next to the Pi. Every script and configuration file it uses
@@ -38,22 +38,23 @@ with WinSCP) for the command line. Linux/macOS users can use `scp`/`ssh` and the
 strong one — it is the only thing protecting the shell — and record it in your unit log.
 
 **Files to have in a folder on the laptop** (e.g. `Documents\envlogger\`)
-- `envlogger-0.10.2.tar.gz` — the release tarball. Transfer it **as one file**; do not unpack it
+- `envlogger-0.11.0.tar.gz` — the release tarball. Transfer it **as one file**; do not unpack it
   on Windows (that loses Linux permissions and can change line endings).
 - This guide.
 
 **Build profile: `gps`.** GPS HAT fitted.
 
-**This build**: Pi 3B+ · DS18B20 (GPIO4) · DHT22 (GPIO27) · MPU6886 IMU (I2C) · button (GPIO17) ·
+**This build**: Pi 4B · DS18B20 (GPIO4) · DHT22 (GPIO27) · MPU6886 IMU (I2C) · button (GPIO17) ·
 LEDs R/Y/G/B (GPIO22–25) · DS3231 RTC (GPIO12/13) · lock-out key
-(GPIO16) · **BigTreeTech TFT43 V3.0 touch front panel** on a USB-to-TTL cable (`/dev/envlogger-tft`) ·
-Uputronics GPS/RTC HAT (UART pins 8/10, PPS GPIO18).
+(GPIO16) · **BigTreeTech TFT43 V3.0 touch front panel** on the Pi 4's UART4 (GPIO8/9, `/dev/envlogger-tft`) ·
+Uputronics GPS/RTC HAT (UART0 pins 8/10, PPS GPIO18).
 
-**Panel firmware**: `BIGTREE_TFT43_V3.0.envlogger-0.10.2.bin` — built by GitHub Actions for
+**Panel firmware**: `BIGTREE_TFT43_V3.0.envlogger-0.11.0.bin` — built by GitHub Actions for
 every release (*Actions → TFT43 front-panel firmware → artifact*), or `make` in `tft43-firmware/`.
 **The panel and the Pi must run the same release number**; the panel's SYSTEM screen shows both.
 
-**Supported boards**: Pi 4B (as designed), Pi 3B/3B+ (recommended for lower power and heat), Pi 2B
+**Supported boards**: **Pi 4B** — every MK2 logger. Pi 3B/3B+ still works (lower power, but no spare
+header UART: the panel then needs the USB-to-TTL cable, §3.7 of the wiring guide); Pi 2B only without GPS
 (32-bit OS; keep `imu.rate_hz` ≤ 500). The boot configuration adapts to the model automatically.
 Not suitable: Zero/Zero 2 W and 3A+ (no Ethernet), Pi 1/B+ (too slow).
 
@@ -78,7 +79,7 @@ this checklist is the order of work.
 
 Work with the Pi **unpowered**. Tick each line.
 
-1. ☐ Fit a passive heatsink to the Pi 3B+ SoC (Pi 4: also RAM and USB controller).
+1. ☐ Fit the heatsink set to the Pi 4B: SoC, RAM and USB controller (the enclosure has no airflow; the panel's SYSTEM screen shows the throttle flag if it is not enough).
 2. ☐ Plug the **pass-through** terminal-block breakout onto the Pi (female socket down, pins up).
 3. ☐ Fit the 20 mm standoffs from the HAT box to the Pi.
 4. ☐ Seat the GPS HAT on the breakout's top pins with the embossed-S header, logo up; screw down.
@@ -108,12 +109,12 @@ Work with the Pi **unpowered**. Tick each line.
     Key turned to LOCK must *close* the contacts (check with a meter); if your switch is the other way
     round, set `lockout.closed_is_locked = false` in Part 7 rather than rewiring.
 11b. ☐ **Front panel power**: TFT43 "RS232" header **+5V → pin 4 (5 V)** and **GND → pin 39**, via the
-    breakout. The header is printed `RST · RX2 · TX2 · GND · +5V` on the board — read the silkscreen,
-    don't trust the cable colours. RST stays unconnected.
-11c. ☐ **Front panel serial** (DSD TECH SH-U09G or any 3.3 V FTDI/CP2102/CH340 cable — **never** a real
-    RS-232 ±12 V adapter): cable **TXD → RX2**, cable **RXD → TX2**, cable **GND → GND** on the same
-    header. Leave the cable's **red VCC (5 V)**, CTS and RTS wires unconnected and insulated. Plug the USB
-    end into any Pi USB-A port. Label the lead "TFT" at both ends.
+    breakout. The header is printed `RST · RX2 · TX2 · GND · +5V` on the board — read the silkscreen.
+    RST stays unconnected.
+11c. ☐ **Front panel serial — direct to the Pi 4's UART4**: panel **RX2 → pin 24 (GPIO8, TXD4)**, panel
+    **TX2 → pin 21 (GPIO9, RXD4)**. 3.3 V both ends, no adapter. Twist the pair with the GND lead, keep it
+    under 1 m, label it "TFT". (3B+ only: use the SH-U09G USB-to-TTL cable instead — TXD→RX2, RXD→TX2,
+    GND→GND, red 5 V wire insulated and unused.)
 12. ☐ Enclosure: mount the stack, fit glands, panel RJ45 and USB couplers, LEDs, button, key switch and the TFT43
     in the lid. IMU on a rigid plate to the test article; DHT22 outside the Pi's warm air.
 13. ☐ Visual check for shorts on the breakout; confirm no LED is wired to 5V.
@@ -126,7 +127,7 @@ Work with the Pi **unpowered**. Tick each line.
 
 On the laptop, open **Raspberry Pi Imager**.
 
-1. Device: Raspberry Pi 3 (or your model). OS: *Raspberry Pi OS (other)* → **Raspberry Pi OS Lite (64-bit)** for a Pi 3B/3B+/4B
+1. Device: Raspberry Pi 4. OS: *Raspberry Pi OS (other)* → **Raspberry Pi OS Lite (64-bit)** for a Pi 3B/3B+/4B
    or Pi 2B v1.2; **Raspberry Pi OS Lite (32-bit)** for a Pi 2B v1.1 (check the board silkscreen).
 2. Storage: the microSD. Click Next → **Edit Settings**:
    - General: hostname `envlogger`; username **`logger`** (exactly this — the scripts and guides assume it) with a strong password;
@@ -155,12 +156,12 @@ On the laptop, open **Raspberry Pi Imager**.
 ## Part 4 — Install the software
 
 1. **Transfer the tarball with WinSCP**: in the right-hand pane you are in `/home/logger`. Drag
-   `envlogger-0.10.2.tar.gz` from the left pane (laptop) to the right pane. Transfer mode must be
+   `envlogger-0.11.0.tar.gz` from the left pane (laptop) to the right pane. Transfer mode must be
    *Binary* (WinSCP shows it in the transfer dialog). Wait for it to finish (~120 kB, instant).
 2. **Unpack and install** in the PuTTY window:
    ```
    pi$ sudo mkdir -p /opt/envlogger
-   pi$ sudo tar xzf ~/envlogger-0.10.2.tar.gz --strip-components=1 -C /opt/envlogger
+   pi$ sudo tar xzf ~/envlogger-0.11.0.tar.gz --strip-components=1 -C /opt/envlogger
    pi$ cd /opt/envlogger && sudo ./scripts/install.sh
    ```
    The installer prints a banner naming the wired interface and warning that the address becomes
@@ -185,10 +186,10 @@ On the laptop, open **Raspberry Pi Imager**.
 | 11 | `firewall` — Firewall, sysctl hardening, SSH settings | silent; `sshd -t` and `nft -c` validate the files; then the *Install complete* box |
 
 
-Linux/macOS alternative: `./scripts/deploy.sh envlogger.local envlogger-0.10.2.tar.gz` does
+Linux/macOS alternative: `./scripts/deploy.sh envlogger.local envlogger-0.11.0.tar.gz` does
 steps 1–2 in one go over `scp`/`ssh`.
 
-→ ends with a boxed **Install complete (v0.10.2). Now: sudo reboot** message. If you do not see it,
+→ ends with a boxed **Install complete (v0.11.0). Now: sudo reboot** message. If you do not see it,
 read `/var/log/envlogger/install.log` — the last lines say which step failed and why.
 
 **Important:** from the next reboot the Pi has the fixed address **192.168.7.1** and no
@@ -239,8 +240,8 @@ USB line. Record the stick serial in `docs/DEPLOYMENT_LOG.md`.
 The panel runs envlogger's own firmware; it is flashed from its **own microSD slot**, not from the Pi.
 Do this **before** connecting the serial cable, so the first thing you see proves the panel alone.
 
-1. **Get the file**: `BIGTREE_TFT43_V3.0.envlogger-0.10.2.bin` for *this* release
-   (GitHub → *Actions* → the *TFT43 front-panel firmware* run for tag `v0.10.2` → artifact; or build it
+1. **Get the file**: `BIGTREE_TFT43_V3.0.envlogger-0.11.0.bin` for *this* release
+   (GitHub → *Actions* → the *TFT43 front-panel firmware* run for tag `v0.11.0` → artifact; or build it
    with `make` in `tft43-firmware/`). The version in the filename must equal the Pi's `VERSION`.
 2. **Card**: format a microSD (≤ 32 GB) as **FAT32**, copy the `.bin` to the **root** of the card,
    nothing else. **Don't rename it** — the panel's bootloader only takes names starting
@@ -259,11 +260,13 @@ Do this **before** connecting the serial cable, so the first thing you see prove
 6. **Connect the serial cable** (step 11c) with the Pi running (Part 5 done). Within 2 s the panel
    shows **HOME** with the clock, the time source and the state the LEDs show. If instead it stays on
    NO LINK: swap the two data wires at the panel end (crossing TX/RX is harmless), then
-   `pi$ ls -l /dev/envlogger-tft` — if the symlink is missing, `lsusb` must list the FTDI/CP210x/CH340
-   device; if it lists but no symlink, the chip is not in `99-envlogger-usb.rules` (add its
-   `idVendor:idProduct` line). The web **Faults** page shows **E55 DISPLAY LINK DOWN** while the Pi
+   `pi$ ls -l /dev/envlogger-tft` — on a Pi 4 it must point at a `ttyAMA*` device; if the symlink is
+   missing, `grep uart4 /boot/firmware/config-envlogger.txt` and `ls /sys/bus/platform/devices/ | grep
+   fe201800` (the overlay did not load → reboot after install). With the USB cable instead, `lsusb` must
+   list the FTDI/CP210x/CH340 device; if it lists but no symlink, add its `idVendor:idProduct` to
+   `99-envlogger-usb.rules`. The web **Faults** page shows **E55 DISPLAY LINK DOWN** while the Pi
    cannot hear the panel; it clears within 10 s of the link coming up.
-7. **Check**: SYSTEM tab → `logger v0.10.2`, `panel fw v0.10.2`, `proto 1 ►`. Tap through all nine
+7. **Check**: SYSTEM tab → `logger v0.11.0`, `panel fw v0.11.0`, `proto 1 ►`. Tap through all nine
    tabs; each should populate within a second. `verify.sh` now passes *TFT43 adapter present* and
    *TFT43 link up*.
 8. **Panel does not come back after sleep / LOCK** (screen stays black on touch or UNLOCK): the LEDs and
@@ -387,7 +390,7 @@ deployment log. To update software later: disable the overlay, reboot, update, r
 | Image uses dhcpcd, not NetworkManager (`systemctl status dhcpcd` active) | — | `install.sh` writes `/etc/dhcpcd.conf` instead; check the `# envlogger static` block is there |
 | Windows doesn't show the stick (Pi mounts it fine) | `sudo sfdisk -l /dev/sda` type is *Linux filesystem* | `sudo sfdisk --part-type /dev/sda 1 EBD0A0A2-B9E5-4433-87C0-68B6B72699C7` (Microsoft basic data); `prepare-usb.sh` does this since 0.5.10 |
 | Laptop gets no address (169.254.x.x) | `pi$ systemctl status dnsmasq; journalctl -u dnsmasq` | Set the laptop to 192.168.7.2/24 manually as a workaround; dnsmasq needs eth0 link up and port 67 open in nftables |
-| Panel: NO LINK TO LOGGER, daemon running | `ls -l /dev/envlogger-tft`; `lsusb`; web Faults shows E55 | No symlink → cable chip not in udev rules or cable not plugged; symlink present → swap RX2/TX2 wires; `journalctl -u envlogger -b \| grep -i tft` for open/write errors |
+| Panel: NO LINK TO LOGGER, daemon running | `ls -l /dev/envlogger-tft`; web Faults shows E55 | No symlink on a Pi 4 → `dtoverlay=uart4` not active (reboot after install); symlink present → swap RX2/TX2 (pins 24/21); `journalctl -u envlogger -b \| grep -i tft` for open/write errors. USB cable: `lsusb` must list the chip |
 | Panel: shows HOME but START does nothing, toast shows a fault code | that code on the web Faults page | The Pi refused — a FAULT blocks sessions. Same answer the button gives |
 | Panel: every touch shows "LOCKED" | key position; web Status padlock | Key is in LOCK (or wired the other sense — set `lockout.closed_is_locked = false`) |
 | Panel: web Status says *Lock-out key switch disabled* | `journalctl -u envlogger -b \| grep -i lock-out` | GPIO16 not available (E54); panel stays unlocked — fail-open by design |
@@ -416,7 +419,7 @@ manual steps.
 
 ---
 
-## Appendix A — Every script and configuration file (v0.10.2)
+## Appendix A — Every script and configuration file (v0.11.0)
 
 
 ### `scripts/install.sh`
@@ -667,7 +670,10 @@ chk "I2C 0x68 MPU6886" "grep -qi ' 68' <<<'$i2c'"
 ENV3="$(python3 -c "import tomllib;print(tomllib.load(open('/etc/envlogger/envlogger.toml','rb'))['env3']['enabled'])")"
 [ "$ENV3" = True ] && for a in "44 SHT30" "70 QMP6988"; do set -- $a; chk "I2C 0x$1 $2" "grep -qi ' $1' <<<'$i2c'"; done
 chk "1-Wire probe(s) present" "ls /sys/bus/w1/devices/ | grep -q '^28-'"
-chk "TFT43 adapter present (/dev/envlogger-tft)" "test -e /dev/envlogger-tft"
+chk "TFT43 serial present (/dev/envlogger-tft -> $(readlink /dev/envlogger-tft 2>/dev/null || echo missing))" "test -e /dev/envlogger-tft"
+if grep -q 'Raspberry Pi 4' /proc/device-tree/model 2>/dev/null; then
+  chk "Pi 4: UART4 enabled for the panel (fe201800.serial)" "test -d /sys/bus/platform/devices/fe201800.serial"
+fi
 chk "pyserial importable" "python3 -c 'import serial'"
 chk "DHT22 IIO device present" "grep -qs dht11 /sys/bus/iio/devices/iio:device*/name"
 chk "DHT22 reading (may need a retry)" "for i in 1 2 3; do cat /sys/bus/iio/devices/iio:device*/in_humidityrelative_input 2>/dev/null && break; sleep 2; done"
@@ -976,7 +982,7 @@ lock_button = false            # true: the physical start/stop button is ignored
 [display]
 enabled = true                 # BigTreeTech TFT43 V3.0 touch panel running envlogger-tft43 firmware (MK2)
 type = "tft43"
-port = "/dev/envlogger-tft"    # udev symlink for the USB-to-TTL adapter (99-envlogger-usb.rules)
+port = "/dev/envlogger-tft"    # udev symlink: UART4 (GPIO8/9) on a Pi 4, or a USB-to-TTL cable (99-envlogger-usb.rules)
 baud = 115200                  # 8N1; protocol in docs/TFT_PROTOCOL.md
 # Panel power policy (sent to the panel in `hello`; the firmware enforces it):
 idle_dim_s = 300               # any state: backlight to 30 % after this long without a touch/turn
@@ -1014,9 +1020,12 @@ ACTION=="add", SUBSYSTEM=="block", ENV{ID_FS_LABEL}=="ENVLOG", ENV{ID_FS_TYPE}==
 ACTION=="remove", SUBSYSTEM=="block", ENV{ID_FS_LABEL}=="ENVLOG", RUN+="/usr/bin/systemctl --no-block stop envlogger-usb.service"
 # Let the envlogger group set DS18B20 resolution
 SUBSYSTEM=="w1", ATTR{resolution}=="?*", RUN+="/bin/chgrp envlogger /sys%p/resolution", RUN+="/bin/chmod g+w /sys%p/resolution"
-# USB-to-TTL adapter for the TFT43 front panel -> stable name /dev/envlogger-tft.
+# TFT43 front panel -> stable name /dev/envlogger-tft.
+# Pi 4B (MK2 build): UART4 on GPIO8/9, BCM2711 peripheral fe201800 (dtoverlay=uart4 in config-envlogger.txt).
+SUBSYSTEM=="tty", KERNELS=="fe201800.serial", SYMLINK+="envlogger-tft", GROUP="dialout", MODE="0660"
+# Pi 3B+ (no spare header UART) or a bench without the header lead: a 3.3 V USB-to-TTL cable instead.
 # Match on vendor/product so the GPS HAT's own USB-C port (u-blox 1546:01a8), if ever plugged in,
-# is never mistaken for the display. FTDI FT232R, Silicon Labs CP210x, WCH CH340/CH341.
+# is never mistaken for the display. FTDI FT232R/RNL (SH-U09G), Silicon Labs CP210x, WCH CH340/CH341.
 SUBSYSTEM=="tty", ATTRS{idVendor}=="0403", ATTRS{idProduct}=="6001", SYMLINK+="envlogger-tft", GROUP="dialout", MODE="0660"
 SUBSYSTEM=="tty", ATTRS{idVendor}=="10c4", ATTRS{idProduct}=="ea60", SYMLINK+="envlogger-tft", GROUP="dialout", MODE="0660"
 SUBSYSTEM=="tty", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="7523", SYMLINK+="envlogger-tft", GROUP="dialout", MODE="0660"
@@ -1075,7 +1084,7 @@ dtoverlay=i2c-rtc-gpio,@CHIP@,i2c_gpio_sda=@SDA@,i2c_gpio_scl=@SCL@,i2c_gpio_del
 # --- envlogger boot configuration --------------------------------------------
 # Installed to /boot/firmware/config.txt via the line:  include config-envlogger.txt
 # (install.sh copies this file next to config.txt and adds the include line once.)
-# Uses config.txt model filters so one file is correct on Pi 2B, 3B/3B+ and 4B.
+# Uses config.txt model filters so one file is correct on Pi 4B (the MK2 build) and still on 3B/3B+ and 2B.
 # GPS-HAT lines live in config-envlogger-gps.txt, included only for the gps profile.
 
 [all]
@@ -1101,6 +1110,9 @@ dtoverlay=disable-wifi
 [pi4]
 dtoverlay=disable-bt
 dtoverlay=disable-wifi
+# Second PL011 (UART4, TXD GPIO8 pin 24 / RXD GPIO9 pin 21) for the TFT43 front panel.
+# UART0 on GPIO14/15 stays with the GPS HAT. udev names this one /dev/envlogger-tft (fe201800.serial).
+dtoverlay=uart4
 [all]
 ```
 
@@ -1237,7 +1249,8 @@ DeviceAllow=/dev/i2c-1 rw
 DeviceAllow=/dev/gpiochip0 rw
 DeviceAllow=/dev/gpiochip4 rw
 DeviceAllow=/dev/gpiomem rw
-# USB-to-TTL adapter for the TFT43 front panel (FTDI/CP210x/CH34x -> ttyUSB, CDC -> ttyACM)
+# TFT43 front panel: UART4 on a Pi 4 (ttyAMA), or a USB-to-TTL cable (FTDI/CP210x/CH34x -> ttyUSB, CDC -> ttyACM)
+DeviceAllow=char-ttyAMA rw
 DeviceAllow=char-ttyUSB rw
 DeviceAllow=char-ttyACM rw
 DeviceAllow=/dev/vcio rw

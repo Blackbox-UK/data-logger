@@ -10,7 +10,7 @@ Ordering of install steps and service start-up was verified by `tools/check_orde
 ## 0. Hardware summary (this build)
 | Part | Fitted | Interface | GPIO (pin) |
 |---|---|---|---|
-| Raspberry Pi 3B+ (also runs on 4B / 2B) | yes | Ethernet only, radios disabled | — |
+| Raspberry Pi 4B (MK2 standard; 3B+ with the USB panel cable) | yes | Ethernet only, radios disabled | — |
 | DS18B20 waterproof probe | yes | 1-Wire | 4 (7) |
 | DHT22 / AM2302 | {{ "yes" if cfg.dht22.enabled else "no" }} | kernel dht11 driver | {{ cfg.dht22.gpio }} ({{ pin(cfg.dht22.gpio) }}) |
 | M5Stack 6-axis IMU (MPU6886) | {{ "yes" if cfg.imu.enabled else "no" }} | I2C 0x68 | 2/3 (3/5) |
@@ -22,7 +22,7 @@ Ordering of install steps and service start-up was verified by `tools/check_orde
 | M5Stack ENV III (SHT30 + QMP6988) | {{ "yes" if cfg.env3.enabled else "no (optional)" }} | I2C 0x44/0x70 | 2/3 |
 
 ## 1. What it does
-Raspberry Pi logger (4B, 3B/3B+, or 2B — see *Supported boards* in the deployment guide) recording temperature (DS18B20 probe + DHT22), humidity (DHT22){% if cfg.env3.enabled %}, air
+Raspberry Pi 4B logger (3B/3B+ still supported with a USB panel cable — see *Supported boards* in the deployment guide) recording temperature (DS18B20 probe + DHT22), humidity (DHT22){% if cfg.env3.enabled %}, air
 pressure (QMP6988){% endif %}, shock and vibration (MPU6886 at {{ cfg.imu.rate_hz }} Hz, ±{{ cfg.imu.accel_range_g }} g)
 with GPS/PPS-disciplined timestamps, to a removable USB stick. One button, four status
 LEDs (red, yellow, green, blue), a web interface on a fixed IP for setup and download. No radios.
@@ -47,7 +47,7 @@ LEDs (red, yellow, green, blue), a web interface on a fixed IP for setup and dow
 | LED blue | {{ cfg.gpio.led_blue }} | {{ pin(cfg.gpio.led_blue) }} | 330 Ω → blue LED anode; cathode → GND |
 | RTC SDA / SCL | {{ cfg.rtc.sda_gpio }} / {{ cfg.rtc.scl_gpio }} | {{ pin(cfg.rtc.sda_gpio) }} / {{ pin(cfg.rtc.scl_gpio) }} | DS3231 module, **3V3 supply**, its own pull-ups; charging diode removed for a CR2032 |
 | Lock-out key switch | {{ cfg.lockout.gpio }} | {{ pin(cfg.lockout.gpio) }} | to GND pin 34; closed = panel locked (touch/encoder display-only) |
-| TFT43 front panel | — | USB | USB-to-TTL adapter (3.3 V) to the panel's RS232 header; +5 V from pin 4, GND pin 39 |
+| TFT43 front panel | 8 / 9 (UART4 TXD/RXD) | 24 / 21 | direct to the panel's RS232 header (RX2 ← pin 24, TX2 → pin 21); +5 V pin 4, GND pin 39. 3B+: USB-to-TTL cable instead |
 | Reserved | 0, 1 | 27, 28 | HAT ID EEPROM — leave unconnected |
 
 Four discrete LEDs, active high (`led_active_high = {{ cfg.gpio.led_active_high }}`): GPIO high lights the LED. Order them

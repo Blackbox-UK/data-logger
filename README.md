@@ -6,7 +6,7 @@ status LEDs, HTTPS web UI on 192.168.7.1.
 **Confirmed hardware (this build)**
 | Part | Interface | GPIO / pin |
 |---|---|---|
-| Raspberry Pi 3B+ | Ethernet only; Wi-Fi/BT disabled | — |
+| Raspberry Pi 4B (3B+ with a USB panel cable) | Ethernet only; Wi-Fi/BT disabled | — |
 | DS18B20 waterproof probe | 1-Wire | GPIO4 (pin 7), 4.7 kΩ to 3V3 |
 | DHT22 / AM2302 | kernel `dht11` driver | GPIO27 (pin 13), 10 kΩ to 3V3 |
 | M5Stack 6-axis IMU (MPU6886) | I2C 0x68 | GPIO2/3 (pins 3/5) |
@@ -14,7 +14,7 @@ status LEDs, HTTPS web UI on 192.168.7.1.
 | LEDs red / yellow / green / blue | active high, 330 Ω | GPIO22/23/24/25 (pins 15/16/18/22) |
 | Uputronics GPS/RTC HAT (**MK2**) | UART + PPS + I2C 0x42/0x52 | GPIO14/15 (pins 8/10), GPIO18 (pin 12); `[gps] enabled = true` |
 | DS3231 RTC module + CR2032 (**MK2**) | bit-banged I2C | SDA GPIO12 (32), SCL GPIO13 (33), 3V3 — single system RTC |
-| BigTreeTech TFT43 V3.0 touch front panel (**MK2**, firmware in `tft43-firmware/`) | USB-to-TTL adapter | `/dev/envlogger-tft`, 115200; 5 V from pin 4 — `docs/TFT_PROTOCOL.md` |
+| BigTreeTech TFT43 V3.0 touch front panel (**MK2**, firmware in `tft43-firmware/`) | UART4 GPIO8/9 (pins 24/21) | `/dev/envlogger-tft`, 115200; 5 V from pin 4 — `docs/TFT_PROTOCOL.md` |
 
 MK2 timestamps come from GPS+PPS with the HAT's RTC as fallback; the MK1 operator time note (`docs/SOP_TIME.md`) remains the fallback procedure.
 

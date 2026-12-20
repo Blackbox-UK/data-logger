@@ -1,6 +1,6 @@
 # envlogger — Standard Operating Procedure
 
-*Firmware 0.5.19 · Raspberry Pi 3B+ build without GPS · Issue 1, 2026-09-11.*
+*MK2 · Raspberry Pi 4B with GPS/RTC HAT and TFT43 front panel · Issue 2, 2026-12-20.*
 *Applies to operators running the logger and to whoever retrieves and processes the data.*
 
 ## 0. Where the time comes from

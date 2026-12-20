@@ -1,7 +1,7 @@
 # --- envlogger boot configuration --------------------------------------------
 # Installed to /boot/firmware/config.txt via the line:  include config-envlogger.txt
 # (install.sh copies this file next to config.txt and adds the include line once.)
-# Uses config.txt model filters so one file is correct on Pi 2B, 3B/3B+ and 4B.
+# Uses config.txt model filters so one file is correct on Pi 4B (the MK2 build) and still on 3B/3B+ and 2B.
 # GPS-HAT lines live in config-envlogger-gps.txt, included only for the gps profile.
 
 [all]
@@ -27,4 +27,7 @@ dtoverlay=disable-wifi
 [pi4]
 dtoverlay=disable-bt
 dtoverlay=disable-wifi
+# Second PL011 (UART4, TXD GPIO8 pin 24 / RXD GPIO9 pin 21) for the TFT43 front panel.
+# UART0 on GPIO14/15 stays with the GPS HAT. udev names this one /dev/envlogger-tft (fe201800.serial).
+dtoverlay=uart4
 [all]

@@ -8,6 +8,19 @@ Operational change log (deployments, firmware versions, settings used, sticks) b
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-20
+### Changed
+- **MK2 hardware is the Raspberry Pi 4B.** The TFT43 front panel now wires **directly to the 4B's
+  UART4** (GPIO8 TXD pin 24 → RX2, GPIO9 RXD pin 21 ← TX2): `dtoverlay=uart4` under `[pi4]`, udev maps
+  the UART4 peripheral (`fe201800.serial`) to `/dev/envlogger-tft`, `envlogger.service` allows
+  `char-ttyAMA`. UART0 (pins 8/10) stays with the GPS HAT. The USB-to-TTL cable remains supported by
+  the same udev file as the 3B+/bench alternative; no config change between the two wirings.
+- `check_order.py` reserves GPIO8/9 and checks the uart4 overlay, udev mapping and DeviceAllow;
+  `verify.sh` reports what `/dev/envlogger-tft` resolves to and, on a Pi 4, that UART4 is present.
+- Wiring guide (§1 stack, §2 header map pins 21/24, §3.7 rewritten, bus table), build and deployment
+  guides (Pi 4B build, Imager device, heatsink set, step 11c, Part 6b/10 diagnostics), BOM (Pi 4B +
+  USB-C 3 A PSU, heatsink set, cable now optional), README, SOP/Quick-start headers, protocol doc.
+
 ## [0.10.2] - 2026-12-19
 ### Changed
 - `DEPLOYMENT_GUIDE.md` is now the complete bare-metal-to-running procedure for **both** the Pi and

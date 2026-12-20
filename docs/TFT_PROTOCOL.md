@@ -12,7 +12,7 @@ This document is the contract between `envlogger/tft.py` (Pi) and `tft43-firmwar
 
 | | |
 |---|---|
-| Physical | TFT43 "RS232" header (3.3 V TTL, **not** RS-232 levels) → USB-to-TTL adapter → Pi USB |
+| Physical | TFT43 "RS232" header (3.3 V TTL, **not** RS-232 levels) → Pi 4 UART4, GPIO8 TXD (pin 24) / GPIO9 RXD (pin 21); on a 3B+ a 3.3 V USB-to-TTL cable |
 | Pi device | `/dev/envlogger-tft` (udev symlink, see `system/99-envlogger-usb.rules`) |
 | Settings | 115200 baud, 8N1, no flow control |
 | Framing | one JSON object per line, `\n` terminated, UTF-8, no pretty-printing |

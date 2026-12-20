@@ -3,9 +3,12 @@ ACTION=="add", SUBSYSTEM=="block", ENV{ID_FS_LABEL}=="ENVLOG", ENV{ID_FS_TYPE}==
 ACTION=="remove", SUBSYSTEM=="block", ENV{ID_FS_LABEL}=="ENVLOG", RUN+="/usr/bin/systemctl --no-block stop envlogger-usb.service"
 # Let the envlogger group set DS18B20 resolution
 SUBSYSTEM=="w1", ATTR{resolution}=="?*", RUN+="/bin/chgrp envlogger /sys%p/resolution", RUN+="/bin/chmod g+w /sys%p/resolution"
-# USB-to-TTL adapter for the TFT43 front panel -> stable name /dev/envlogger-tft.
+# TFT43 front panel -> stable name /dev/envlogger-tft.
+# Pi 4B (MK2 build): UART4 on GPIO8/9, BCM2711 peripheral fe201800 (dtoverlay=uart4 in config-envlogger.txt).
+SUBSYSTEM=="tty", KERNELS=="fe201800.serial", SYMLINK+="envlogger-tft", GROUP="dialout", MODE="0660"
+# Pi 3B+ (no spare header UART) or a bench without the header lead: a 3.3 V USB-to-TTL cable instead.
 # Match on vendor/product so the GPS HAT's own USB-C port (u-blox 1546:01a8), if ever plugged in,
-# is never mistaken for the display. FTDI FT232R, Silicon Labs CP210x, WCH CH340/CH341.
+# is never mistaken for the display. FTDI FT232R/RNL (SH-U09G), Silicon Labs CP210x, WCH CH340/CH341.
 SUBSYSTEM=="tty", ATTRS{idVendor}=="0403", ATTRS{idProduct}=="6001", SYMLINK+="envlogger-tft", GROUP="dialout", MODE="0660"
 SUBSYSTEM=="tty", ATTRS{idVendor}=="10c4", ATTRS{idProduct}=="ea60", SYMLINK+="envlogger-tft", GROUP="dialout", MODE="0660"
 SUBSYSTEM=="tty", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="7523", SYMLINK+="envlogger-tft", GROUP="dialout", MODE="0660"

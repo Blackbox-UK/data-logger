@@ -1,6 +1,6 @@
 # envlogger MK2 — Wiring Guide
 
-*Firmware 0.10.2 · generated 2026-12-19 15:42 UTC from `config/envlogger.toml`. Regenerated on every release;
+*Firmware 0.11.0 · generated 2026-12-20 19:37 UTC from `config/envlogger.toml`. Regenerated on every release;
 do not edit by hand. Pin numbers are the Pi's physical 40-pin header; GPIO numbers are BCM.*
 
 ## 1. The stack
@@ -11,10 +11,11 @@ do not edit by hand. Pin numbers are the Pi's physical 40-pin header; GPIO numbe
    │  Pass-through breakout       │  female 2×20 below, male 2×20 above, screw terminals
    │  (all wiring below lands here)│
    ├──────────────────────────────┤
-   │  Raspberry Pi 3B+            │
+   │  Raspberry Pi 4B             │
    └──────────────────────────────┘
 ```
-Only the HAT uses pins 8, 10 and 12 (UART, time pulse). Everything else is wired to the breakout's terminals.
+Only the HAT uses pins 8, 10 and 12 (UART0, time pulse). Everything else is wired to the breakout's terminals.
+MK2 loggers are **Pi 4B**; the panel link uses the 4B's second UART (GPIO8/9). A 3B+ works only with the USB-to-TTL cable alternative in §3.7.
 
 ## 2. Header map — every pin that carries something
 | Pin | GPIO | Function | Wire to |
@@ -22,6 +23,8 @@ Only the HAT uses pins 8, 10 and 12 (UART, time pulse). Everything else is wired
 | 1 | 3V3 | power | DS18B20 red · 1-Wire 4.7 kΩ pull-up · DHT22 VCC (+ its 10 kΩ pull-up) |
 | 2 | 5V | power | IMU Grove red |
 | 4 | 5V | power | TFT43 +5V (RS232 header) — ~250 mA with backlight |
+| 21 | 9 | UART4 RXD | TFT43 **TX2** |
+| 24 | 8 | UART4 TXD | TFT43 **RX2** |
 | 3 | 2 | I2C1 SDA | IMU Grove white · (HAT GPS 0x42 / RV-3028 0x52 via header) |
 | 5 | 3 | I2C1 SCL | IMU Grove yellow |
 | 6 | GND | ground | DS18B20 black |
@@ -46,9 +49,9 @@ Only the HAT uses pins 8, 10 and 12 (UART, time pulse). Everything else is wired
 | 34 | GND | ground | DS3231 module GND · lock-out key switch (other side) |
 | 36 | 16 | input, pull-up | lock-out key switch (closed = LOCKED) |
 | 39 | GND | ground | TFT43 GND (RS232 header) |
-| 19, 21, 23, 24, 26, 29, 30, 31, 35, 37, 38, 40 | — | spare | — |
+| 19, 23, 26, 29, 30, 31, 35, 37, 38, 40 | — | spare | — |
 
-Spare GPIOs for future use: 5, 6, 7, 8, 9, 10, 11, 19, 20, 21, 26. (SPI0 and GPIO16/20/21 were freed when the OLED and encoder were dropped in 0.9.0.)
+Spare GPIOs for future use: 5, 6, 7, 10, 11, 19, 20, 21, 26. (SPI0 and GPIO16/20/21 were freed when the OLED and encoder were dropped in 0.9.0.)
 
 ## 3. Module by module
 
@@ -104,35 +107,39 @@ No resistor. Test: hold it and `pinctrl get 17` reads `lo`.
 | blue — LOGGING | 25 (22) | same; 150 Ω if dim |
 Long leg = anode. Active high.
 
-### 3.7 Front panel — BigTreeTech TFT43 V3.0 touch screen (envlogger-tft43 firmware)
+### 3.7 Front panel — BigTreeTech TFT43 V3.0 touch screen (tft43-firmware)
 The panel runs envlogger's own firmware from this repository (`tft43-firmware/`, built by GitHub
 Actions; flash it from the panel's SD card as `BIGTREE_TFT43_V3.0.envlogger-<ver>.bin` — see
-`tft43-firmware/flashing/FLASH_TFT43.md`). The panel and logger versions must match. It talks
-to the daemon over the 5-pin **"RS232"** header, which is **3.3 V TTL despite the label — never
-connect a real RS-232 (±12 V) adapter.**
+`tft43-firmware/flashing/FLASH_TFT43.md`). The panel and logger versions must match.
 
-Header, left to right as printed on the board (check the silkscreen on your panel):
-`RST · RX2 · TX2 · GND · +5V` (RX2 = PA3, TX2 = PA2).
+It talks to the daemon over its 5-pin **"RS232"** header, which is **3.3 V TTL despite the label —
+never connect a real RS-232 (±12 V) adapter.** Header, left to right as printed on the board (check
+the silkscreen on your panel): `RST · RX2 · TX2 · GND · +5V` (RX2 = PA3, TX2 = PA2).
 
-The Pi 3B+ has no free hardware UART — the HAT holds pins 8/10 — so the panel goes through a
-**USB-to-TTL adapter with 3.3 V logic** — the fitted part is a DSD TECH SH-U09G cable (FTDI FT232RNL,
-3.3 V TTL fixed, wires: TXD, RXD, GND, VCC 5 V, CTS, RTS) — plugged into any Pi USB-A port. Power for
-the panel comes from the Pi header, **not** the adapter:
+**Pi 4B — direct to the header (the MK2 build).** The 4B has a second PL011 UART (UART4) on GPIO8/9,
+enabled by `dtoverlay=uart4` in `config-envlogger.txt`; UART0 on pins 8/10 stays with the GPS HAT.
+Four wires, all to the breakout's terminals, no adapter:
 
-| TFT43 RS232 pin | To |
-|---|---|
-| +5V | pin 4 (5 V) via the breakout |
-| GND | pin 39 (and the adapter's GND — common ground is required) |
-| RX2 | adapter **TXD** |
-| TX2 | adapter **RXD** |
-| RST | unconnected |
+| TFT43 RS232 pin | Pi | Note |
+|---|---|---|
+| +5V | pin 4 (5 V) | panel draws ~250 mA with the backlight up |
+| GND | pin 39 | |
+| **RX2** | pin 24 (GPIO8, UART4 **TXD**) | Pi transmits → panel receives |
+| **TX2** | pin 21 (GPIO9, UART4 **RXD**) | panel transmits → Pi receives |
+| RST | unconnected | |
 
-Adapter VCC (red, **5 V bus power**), CTS and RTS: leave unconnected (the panel is powered from pin 4). udev names the adapter
-`/dev/envlogger-tft` (FTDI 0403:6001, CP210x 10c4:ea60, CH340 1a86:7523); any other chip needs one
-line added to `system/99-envlogger-usb.rules`. If the panel shows **NO LINK TO LOGGER** with the
-daemon running, swap RX2/TX2 — crossing them is harmless. The panel's own USB-A socket is a host
-port for its firmware SD-card alternative and is **not** the link. Panel current is about 250 mA; the
-Pi 3B+'s 5 V rail copes, but count it in the supply budget.
+Keep the lead under 1 m and away from the IMU's I2C pair; twisted with its GND is good practice at
+115200 baud. udev names the port `/dev/envlogger-tft` (it matches the UART4 peripheral `fe201800.serial`,
+so the name is stable whatever `ttyAMA*` number the kernel gives it). If the panel shows **NO LINK TO
+LOGGER** with the daemon running, swap RX2/TX2 — crossing them is harmless.
+
+**Pi 3B+ or bench alternative — USB-to-TTL cable.** The 3B+ has no free header UART (the HAT owns
+pins 8/10), so there the panel goes through a **3.3 V-logic** USB-to-TTL cable (DSD TECH SH-U09G,
+FTDI FT232RNL, wires TXD/RXD/GND/VCC 5 V/CTS/RTS) in any Pi USB-A port: cable **TXD → RX2**, **RXD →
+TX2**, **GND → GND**; the cable's red VCC (5 V bus power), CTS and RTS stay unconnected; +5V/GND for the
+panel still come from pins 4/39. The same udev file names FTDI/CP210x/CH340 cables `/dev/envlogger-tft`,
+so no configuration changes between the two wirings. The panel's own USB-A socket is a host port and
+is **not** the link.
 
 **Rotary encoder.** The TFT43 assembly's encoder sits on the board's `ENC` pads (ENA PA8, ENB PC9,
 BTN PC8) and is read by the panel firmware — nothing to wire to the Pi. Turn = change tab, press =
@@ -171,7 +178,7 @@ connector. The Pi's own power switch sits on the supply. The button is start/sto
 | I2C1 (hardware) | 3/5 | IMU 0x68 · HAT GPS 0x42 · HAT RTC 0x52 (unbound) |
 | I2C bit-bang | 32/33 | DS3231 0x68 · AT24C32 0x57 |
 | UART0 | 8/10 | GPS receiver (115200) |
-| USB | any Pi USB-A | USB-to-TTL adapter → TFT43 front panel (115200, `/dev/envlogger-tft`) |
+| UART4 (Pi 4) | 21/24 | TFT43 front panel (115200, `/dev/envlogger-tft`); USB-to-TTL cable on a 3B+ |
 | 1-Wire | 7 | DS18B20(s) |
 | GPIO | 11, 13, 15, 16, 18, 22, 36 | button, DHT22, LEDs, lock-out key |
 

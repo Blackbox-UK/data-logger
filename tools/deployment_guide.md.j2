@@ -46,16 +46,17 @@ strong one — it is the only thing protecting the shell — and record it in yo
 noted time at the RUN button — **print and follow `SOP_TIME.md` and its run sheet.** GPS steps
 below are marked *(gps profile only)* and can be skipped.{% else %}GPS HAT fitted.{% endif %}
 
-**This build**: Pi 3B+ · DS18B20 (GPIO4) · DHT22 (GPIO{{ cfg.dht22.gpio }}) · MPU6886 IMU (I2C) · button (GPIO{{ cfg.gpio.button }}) ·
+**This build**: Pi 4B · DS18B20 (GPIO4) · DHT22 (GPIO{{ cfg.dht22.gpio }}) · MPU6886 IMU (I2C) · button (GPIO{{ cfg.gpio.button }}) ·
 LEDs R/Y/G/B (GPIO{{ cfg.gpio.led_red }}–{{ cfg.gpio.led_blue }}) · DS3231 RTC (GPIO{{ cfg.rtc.sda_gpio }}/{{ cfg.rtc.scl_gpio }}) · lock-out key
-(GPIO{{ cfg.lockout.gpio }}) · **BigTreeTech TFT43 V3.0 touch front panel** on a USB-to-TTL cable (`{{ cfg.display.port }}`){% if profile == "gps" %} ·
-Uputronics GPS/RTC HAT (UART pins 8/10, PPS GPIO18){% endif %}.
+(GPIO{{ cfg.lockout.gpio }}) · **BigTreeTech TFT43 V3.0 touch front panel** on the Pi 4's UART4 (GPIO8/9, `{{ cfg.display.port }}`){% if profile == "gps" %} ·
+Uputronics GPS/RTC HAT (UART0 pins 8/10, PPS GPIO18){% endif %}.
 
 **Panel firmware**: `BIGTREE_TFT43_V3.0.envlogger-{{ version }}.bin` — built by GitHub Actions for
 every release (*Actions → TFT43 front-panel firmware → artifact*), or `make` in `tft43-firmware/`.
 **The panel and the Pi must run the same release number**; the panel's SYSTEM screen shows both.
 
-**Supported boards**: Pi 4B (as designed), Pi 3B/3B+ (recommended for lower power and heat), Pi 2B
+**Supported boards**: **Pi 4B** — every MK2 logger. Pi 3B/3B+ still works (lower power, but no spare
+header UART: the panel then needs the USB-to-TTL cable, §3.7 of the wiring guide); Pi 2B only without GPS
 (32-bit OS; keep `imu.rate_hz` ≤ 500). The boot configuration adapts to the model automatically.
 Not suitable: Zero/Zero 2 W and 3A+ (no Ethernet), Pi 1/B+ (too slow).
 
@@ -80,7 +81,7 @@ this checklist is the order of work.
 
 Work with the Pi **unpowered**. Tick each line.
 
-1. ☐ Fit a passive heatsink to the Pi 3B+ SoC (Pi 4: also RAM and USB controller).
+1. ☐ Fit the heatsink set to the Pi 4B: SoC, RAM and USB controller (the enclosure has no airflow; the panel's SYSTEM screen shows the throttle flag if it is not enough).
 {% if profile == "gps" %}2. ☐ Plug the **pass-through** terminal-block breakout onto the Pi (female socket down, pins up).
 3. ☐ Fit the 20 mm standoffs from the HAT box to the Pi.
 4. ☐ Seat the GPS HAT on the breakout's top pins with the embossed-S header, logo up; screw down.
@@ -113,12 +114,12 @@ Work with the Pi **unpowered**. Tick each line.
     Key turned to LOCK must *close* the contacts (check with a meter); if your switch is the other way
     round, set `lockout.closed_is_locked = false` in Part 7 rather than rewiring.
 11b. ☐ **Front panel power**: TFT43 "RS232" header **+5V → pin 4 (5 V)** and **GND → pin 39**, via the
-    breakout. The header is printed `RST · RX2 · TX2 · GND · +5V` on the board — read the silkscreen,
-    don't trust the cable colours. RST stays unconnected.
-11c. ☐ **Front panel serial** (DSD TECH SH-U09G or any 3.3 V FTDI/CP2102/CH340 cable — **never** a real
-    RS-232 ±12 V adapter): cable **TXD → RX2**, cable **RXD → TX2**, cable **GND → GND** on the same
-    header. Leave the cable's **red VCC (5 V)**, CTS and RTS wires unconnected and insulated. Plug the USB
-    end into any Pi USB-A port. Label the lead "TFT" at both ends.
+    breakout. The header is printed `RST · RX2 · TX2 · GND · +5V` on the board — read the silkscreen.
+    RST stays unconnected.
+11c. ☐ **Front panel serial — direct to the Pi 4's UART4**: panel **RX2 → pin 24 (GPIO8, TXD4)**, panel
+    **TX2 → pin 21 (GPIO9, RXD4)**. 3.3 V both ends, no adapter. Twist the pair with the GND lead, keep it
+    under 1 m, label it "TFT". (3B+ only: use the SH-U09G USB-to-TTL cable instead — TXD→RX2, RXD→TX2,
+    GND→GND, red 5 V wire insulated and unused.)
 12. ☐ Enclosure: mount the stack, fit glands, panel RJ45 and USB couplers, LEDs, button, key switch and the TFT43
     in the lid. IMU on a rigid plate to the test article; DHT22 outside the Pi's warm air.
 13. ☐ Visual check for shorts on the breakout; confirm no LED is wired to 5V.
@@ -131,7 +132,7 @@ Work with the Pi **unpowered**. Tick each line.
 
 On the laptop, open **Raspberry Pi Imager**.
 
-1. Device: Raspberry Pi 3 (or your model). OS: *Raspberry Pi OS (other)* → **Raspberry Pi OS Lite (64-bit)** for a Pi 3B/3B+/4B
+1. Device: Raspberry Pi 4. OS: *Raspberry Pi OS (other)* → **Raspberry Pi OS Lite (64-bit)** for a Pi 3B/3B+/4B
    or Pi 2B v1.2; **Raspberry Pi OS Lite (32-bit)** for a Pi 2B v1.1 (check the board silkscreen).
 2. Storage: the microSD. Click Next → **Edit Settings**:
    - General: hostname `envlogger`; username **`{{ pi_user }}`** (exactly this — the scripts and guides assume it) with a strong password;
@@ -256,9 +257,11 @@ Do this **before** connecting the serial cable, so the first thing you see prove
 6. **Connect the serial cable** (step 11c) with the Pi running (Part 5 done). Within 2 s the panel
    shows **HOME** with the clock, the time source and the state the LEDs show. If instead it stays on
    NO LINK: swap the two data wires at the panel end (crossing TX/RX is harmless), then
-   `pi$ ls -l /dev/envlogger-tft` — if the symlink is missing, `lsusb` must list the FTDI/CP210x/CH340
-   device; if it lists but no symlink, the chip is not in `99-envlogger-usb.rules` (add its
-   `idVendor:idProduct` line). The web **Faults** page shows **E55 DISPLAY LINK DOWN** while the Pi
+   `pi$ ls -l /dev/envlogger-tft` — on a Pi 4 it must point at a `ttyAMA*` device; if the symlink is
+   missing, `grep uart4 /boot/firmware/config-envlogger.txt` and `ls /sys/bus/platform/devices/ | grep
+   fe201800` (the overlay did not load → reboot after install). With the USB cable instead, `lsusb` must
+   list the FTDI/CP210x/CH340 device; if it lists but no symlink, add its `idVendor:idProduct` to
+   `99-envlogger-usb.rules`. The web **Faults** page shows **E55 DISPLAY LINK DOWN** while the Pi
    cannot hear the panel; it clears within 10 s of the link coming up.
 7. **Check**: SYSTEM tab → `logger v{{ version }}`, `panel fw v{{ version }}`, `proto 1 ►`. Tap through all nine
    tabs; each should populate within a second. `verify.sh` now passes *TFT43 adapter present* and
@@ -376,7 +379,7 @@ deployment log. To update software later: disable the overlay, reboot, update, r
 | Image uses dhcpcd, not NetworkManager (`systemctl status dhcpcd` active) | — | `install.sh` writes `/etc/dhcpcd.conf` instead; check the `# envlogger static` block is there |
 | Windows doesn't show the stick (Pi mounts it fine) | `sudo sfdisk -l /dev/sda` type is *Linux filesystem* | `sudo sfdisk --part-type /dev/sda 1 EBD0A0A2-B9E5-4433-87C0-68B6B72699C7` (Microsoft basic data); `prepare-usb.sh` does this since 0.5.10 |
 | Laptop gets no address (169.254.x.x) | `pi$ systemctl status dnsmasq; journalctl -u dnsmasq` | Set the laptop to 192.168.7.2/24 manually as a workaround; dnsmasq needs eth0 link up and port 67 open in nftables |
-| Panel: NO LINK TO LOGGER, daemon running | `ls -l /dev/envlogger-tft`; `lsusb`; web Faults shows E55 | No symlink → cable chip not in udev rules or cable not plugged; symlink present → swap RX2/TX2 wires; `journalctl -u envlogger -b \| grep -i tft` for open/write errors |
+| Panel: NO LINK TO LOGGER, daemon running | `ls -l /dev/envlogger-tft`; web Faults shows E55 | No symlink on a Pi 4 → `dtoverlay=uart4` not active (reboot after install); symlink present → swap RX2/TX2 (pins 24/21); `journalctl -u envlogger -b \| grep -i tft` for open/write errors. USB cable: `lsusb` must list the chip |
 | Panel: shows HOME but START does nothing, toast shows a fault code | that code on the web Faults page | The Pi refused — a FAULT blocks sessions. Same answer the button gives |
 | Panel: every touch shows "LOCKED" | key position; web Status padlock | Key is in LOCK (or wired the other sense — set `lockout.closed_is_locked = false`) |
 | Panel: web Status says *Lock-out key switch disabled* | `journalctl -u envlogger -b \| grep -i lock-out` | GPIO{{ cfg.lockout.gpio }} not available (E54); panel stays unlocked — fail-open by design |

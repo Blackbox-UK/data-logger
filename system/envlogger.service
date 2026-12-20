@@ -38,7 +38,8 @@ DeviceAllow=/dev/i2c-1 rw
 DeviceAllow=/dev/gpiochip0 rw
 DeviceAllow=/dev/gpiochip4 rw
 DeviceAllow=/dev/gpiomem rw
-# USB-to-TTL adapter for the TFT43 front panel (FTDI/CP210x/CH34x -> ttyUSB, CDC -> ttyACM)
+# TFT43 front panel: UART4 on a Pi 4 (ttyAMA), or a USB-to-TTL cable (FTDI/CP210x/CH34x -> ttyUSB, CDC -> ttyACM)
+DeviceAllow=char-ttyAMA rw
 DeviceAllow=char-ttyUSB rw
 DeviceAllow=char-ttyACM rw
 DeviceAllow=/dev/vcio rw

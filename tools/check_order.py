@@ -113,13 +113,16 @@ def check_consistency(problems):
         seen[g] = n
     # pins owned by buses/HAT: I2C1, UART, PPS, HAT EEPROM, plus every overlay gpiopin= in the boot
     # fragments. The DHT22 and RTC pins appear in both the TOML and an overlay on purpose.
-    hat_or_bus = {0, 1, 2, 3, 14, 15, 18}
+    hat_or_bus = {0, 1, 2, 3, 8, 9, 14, 15, 18}   # 8/9 = UART4 to the TFT43 on the Pi 4
     # the TFT43 is on USB: its udev symlink must exist in the rules and match the config
     rules = (ROOT / "system/99-envlogger-usb.rules").read_text()
     port = cfg["display"]["port"].rsplit("/", 1)[-1]
     if f'SYMLINK+="{port}"' not in rules: problems.append(f"display.port {cfg['display']['port']} has no SYMLINK rule in 99-envlogger-usb.rules")
     svc = (ROOT / "system/envlogger.service").read_text()
     if "char-ttyUSB" not in svc: problems.append("envlogger.service must DeviceAllow char-ttyUSB for the TFT adapter")
+    if "char-ttyAMA" not in svc: problems.append("envlogger.service must DeviceAllow char-ttyAMA for UART4 (Pi 4 TFT link)")
+    if "dtoverlay=uart4" not in boot: problems.append("config-envlogger.txt must enable uart4 under [pi4] for the TFT43")
+    if 'KERNELS=="fe201800.serial"' not in rules: problems.append("udev must map UART4 (fe201800.serial) to the display symlink")
     if "spidev" in svc or "dtparam=spi=on" in boot: problems.append("SPI leftovers: the OLED was removed in 0.9.0")
     overlay_pins = {int(x) for x in re.findall(r"gpiopin=(\d+)", boot)} | {cfg["rtc"]["sda_gpio"], cfg["rtc"]["scl_gpio"]}
     declared_twice_ok = {cfg["dht22"]["gpio"], cfg["rtc"]["sda_gpio"], cfg["rtc"]["scl_gpio"]}

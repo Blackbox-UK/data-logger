@@ -1,6 +1,6 @@
 # MK2 — fitting the Uputronics GPS/RTC HAT: first-boot checklist
 
-*envlogger 0.6.0 · Uputronics board V6.x · Pi 3B+. Bench, laptop attached, antenna with sky view.*
+*envlogger 0.6.0 · Uputronics board V6.x · Pi 4B (or 3B+). Bench, laptop attached, antenna with sky view.*
 
 ## 1. Mechanical
 1. Power off. Stack: **Pi → pass-through breakout (sensors, button, LEDs, TFT power) → GPS HAT** on the

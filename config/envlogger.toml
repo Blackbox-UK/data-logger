@@ -72,7 +72,7 @@ lock_button = false            # true: the physical start/stop button is ignored
 [display]
 enabled = true                 # BigTreeTech TFT43 V3.0 touch panel running envlogger-tft43 firmware (MK2)
 type = "tft43"
-port = "/dev/envlogger-tft"    # udev symlink for the USB-to-TTL adapter (99-envlogger-usb.rules)
+port = "/dev/envlogger-tft"    # udev symlink: UART4 (GPIO8/9) on a Pi 4, or a USB-to-TTL cable (99-envlogger-usb.rules)
 baud = 115200                  # 8N1; protocol in docs/TFT_PROTOCOL.md
 # Panel power policy (sent to the panel in `hello`; the firmware enforces it):
 idle_dim_s = 300               # any state: backlight to 30 % after this long without a touch/turn

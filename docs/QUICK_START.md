@@ -1,6 +1,6 @@
 # envlogger — Quick Start (one page)
 
-*Firmware 0.5.19 · Pi 3B+ · no GPS. Keep this card with the unit. Full procedure: SOP.md.*
+*MK2 · Pi 4B · GPS HAT · TFT43 front panel. Keep this card with the unit. Full procedure: SOP.md.*
 
 ## The four lights (panel labels: FAULT · CLOCK NOT SET · READY · LOGGING)
 

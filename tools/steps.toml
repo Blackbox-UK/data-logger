@@ -10,7 +10,7 @@ manual = true
 requires = []
 body = """
 Use Raspberry Pi Imager with **Raspberry Pi OS Lite, Bookworm or later** — the 64-bit image for a
-Pi 3B/3B+/4B (or Pi 2B v1.2), the **32-bit** image for a Pi 2B v1.1 (BCM2836, 32-bit only).
+Pi 4B (or 3B/3B+, 2B v1.2), the **32-bit** image for a Pi 2B v1.1 (BCM2836, 32-bit only).
 In the OS customisation dialog: hostname `envlogger`, username **`logger`** (the guides, `deploy.sh`
 and `install.sh` assume this account) with a strong password, enable SSH with
 **password authentication**, leave Wi-Fi unconfigured.

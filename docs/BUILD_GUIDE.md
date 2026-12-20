@@ -1,6 +1,6 @@
 # Environmental Data Logger — Build Guide
 
-**Firmware version 0.10.2** · generated 2026-12-19 15:42 UTC from repository state.
+**Firmware version 0.11.0** · generated 2026-12-20 19:37 UTC from repository state.
 This document is regenerated on every release by `tools/release.sh`; do not edit by hand.
 Ordering of install steps and service start-up was verified by `tools/check_order.py`
 (OK; install order: install_packages -> create_users -> install_app -> boot_config -> time_services -> usb_automount -> sudoers -> web -> systemd_enable -> network_static -> firewall; service order: envlogger-gpsconf.service -> envlogger-usb.service -> envlogger.service -> envlogger-web.service).
@@ -10,7 +10,7 @@ Ordering of install steps and service start-up was verified by `tools/check_orde
 ## 0. Hardware summary (this build)
 | Part | Fitted | Interface | GPIO (pin) |
 |---|---|---|---|
-| Raspberry Pi 3B+ (also runs on 4B / 2B) | yes | Ethernet only, radios disabled | — |
+| Raspberry Pi 4B (MK2 standard; 3B+ with the USB panel cable) | yes | Ethernet only, radios disabled | — |
 | DS18B20 waterproof probe | yes | 1-Wire | 4 (7) |
 | DHT22 / AM2302 | yes | kernel dht11 driver | 27 (13) |
 | M5Stack 6-axis IMU (MPU6886) | yes | I2C 0x68 | 2/3 (3/5) |
@@ -22,7 +22,7 @@ Ordering of install steps and service start-up was verified by `tools/check_orde
 | M5Stack ENV III (SHT30 + QMP6988) | no (optional) | I2C 0x44/0x70 | 2/3 |
 
 ## 1. What it does
-Raspberry Pi logger (4B, 3B/3B+, or 2B — see *Supported boards* in the deployment guide) recording temperature (DS18B20 probe + DHT22), humidity (DHT22), shock and vibration (MPU6886 at 500 Hz, ±16 g)
+Raspberry Pi 4B logger (3B/3B+ still supported with a USB panel cable — see *Supported boards* in the deployment guide) recording temperature (DS18B20 probe + DHT22), humidity (DHT22), shock and vibration (MPU6886 at 500 Hz, ±16 g)
 with GPS/PPS-disciplined timestamps, to a removable USB stick. One button, four status
 LEDs (red, yellow, green, blue), a web interface on a fixed IP for setup and download. No radios.
 
@@ -46,7 +46,7 @@ LEDs (red, yellow, green, blue), a web interface on a fixed IP for setup and dow
 | LED blue | 25 | 22 | 330 Ω → blue LED anode; cathode → GND |
 | RTC SDA / SCL | 12 / 13 | 32 / 33 | DS3231 module, **3V3 supply**, its own pull-ups; charging diode removed for a CR2032 |
 | Lock-out key switch | 16 | 36 | to GND pin 34; closed = panel locked (touch/encoder display-only) |
-| TFT43 front panel | — | USB | USB-to-TTL adapter (3.3 V) to the panel's RS232 header; +5 V from pin 4, GND pin 39 |
+| TFT43 front panel | 8 / 9 (UART4 TXD/RXD) | 24 / 21 | direct to the panel's RS232 header (RX2 ← pin 24, TX2 → pin 21); +5 V pin 4, GND pin 39. 3B+: USB-to-TTL cable instead |
 | Reserved | 0, 1 | 27, 28 | HAT ID EEPROM — leave unconnected |
 
 Four discrete LEDs, active high (`led_active_high = True`): GPIO high lights the LED. Order them
@@ -78,14 +78,14 @@ button **RUN / STOP — hold 3 s to shut down** and the USB socket **ENVLOG exFA
 ## Confirmed hardware (this build)
 | # | Item | Notes |
 |---|------|-------|
-| 1 | Raspberry Pi 3B+ (the software also runs on a 4B or a 2B) | micro-USB 5 V 2.5 A supply |
+| 1 | Raspberry Pi 4B (any RAM size; MK2 standard — a 3B+ works only with item 5c) | USB-C 5 V 3 A supply |
 | 2 | Waterproof DS18B20 probe + 4.7 kΩ resistor ("extras" kit) | 1-Wire on GPIO4 |
 | 3 | DHT22 / AM2302 humidity-temperature sensor (3-pin module with pull-up, or bare sensor + 10 kΩ) | GPIO27 via kernel dht11 driver |
 | 4 | M5Stack 6-Axis IMU Unit (MPU6886) | I2C 0x68, Grove |
 | 5 | **MK2** Uputronics GPS/RTC Expansion Board (V6.x) | u-blox M8, RV-3028 RTC, PPS on GPIO18; stacks on the pass-through breakout with the 20 mm standoffs supplied. Needs #6 and #16 |
 | 5a | **MK2** DS3231 + AT24C32 RTC module (ZS-042 type) + CR2032 | Own bit-banged I2C bus on GPIO12/13 (0x68 clashes with the IMU). **Remove the charging diode** for a CR2032, or use a LIR2032. Years of holdover; the HAT's RV-3028 is left unused |
-| 5b | **MK2** BigTreeTech TFT43 V3.0 4.3" 480×272 touch panel (STM32F207, SSD1963, XPT2046) | Front panel with its rotary encoder on the board's ENC pads, running the `tft43-firmware` build from this repo, flashed from its SD slot. Needs 5 V (pin 4), GND and the serial link via #5c. 4 wires total |
-| 5c | **MK2** USB-to-TTL serial cable, **3.3 V logic**: DSD TECH SH-U09G (FTDI FT232RNL, 1.8 m, 6 Dupont wires). Alternatives: FT232RL board on 3.3 V, CP2102, CH340 | Pi has no spare hardware UART (the HAT owns pins 8/10). Plugs into a Pi USB-A port; TXD/RXD/GND to the panel's "RS232" header (TTL, not RS-232). udev names it `/dev/envlogger-tft` | 1 |
+| 5b | **MK2** BigTreeTech TFT43 V3.0 4.3" 480×272 touch panel (STM32F207, SSD1963, XPT2046) | Front panel with its rotary encoder on the board's ENC pads, running the `tft43-firmware` build from this repo, flashed from its SD slot. Needs 5 V (pin 4), GND, and TX2/RX2 to the Pi 4's UART4 (pins 21/24). 4 wires total |
+| 5c | *(3B+ / bench only)* USB-to-TTL serial cable, **3.3 V logic**: DSD TECH SH-U09G (FTDI FT232RNL). Not needed on a Pi 4B — the panel wires straight to UART4 (GPIO8/9) | Keep one as a bench spare | 0–1 |
 | 5d | **MK2** Key switch, 2-position, key removable in both positions, panel mount (e.g. 19 mm ON/OFF keylock, 2 terminals) + 2 keys | Panel lock-out on GPIO16 (pin 36) to GND. LOCK = closed = locked, screen off. Keep the spare key with the laptop, not the logger | 1 |
 | 5a | *(optional, not fitted)* M5Stack ENV III Unit (SHT30 + QMP6988) | `[env3] enabled = true` adds humidity/pressure on I2C 0x44/0x70 |
 
@@ -106,7 +106,7 @@ button **RUN / STOP — hold 3 s to shut down** and the USB socket **ENVLOG exFA
 | 17 | Power: official 5.1 V 3 A USB-C PSU **or** 9–36 V → 5 V 3 A buck converter + panel-mount USB-C / screw terminals | Field power from vehicle/plant supply | 1 |
 | 18 | Optional: UPS HAT/PiJuice-style supercap board or small 12 V SLA + buck | Clean shutdown on power loss (otherwise rely on read-only root) | 1 |
 | 19 | M2.5 standoffs and screws (enclosure mounting; 11 mm set for the GPS HAT later) | | kit |
-| 20 | Passive heatsink for the Pi 3B+ SoC | Enclosure has no airflow | 1 |
+| 20 | Passive heatsink set for the Pi 4B (SoC, RAM, USB controller) | Enclosure has no airflow | 1 |
 | 21 | Rigid IMU mounting plate (aluminium, 30×30 mm) + M3 screws, or industrial double-sided tape | IMU must be rigidly coupled to the test article | 1 |
 | 22 | Cat5e/6 patch lead, 2 m | Laptop | 1 |
 | 23 | Cable ties, adhesive mounts, DIN-rail clips (optional) | | — |
@@ -124,7 +124,7 @@ Steps are listed in dependency order. Steps marked **(automated)** are performed
 *Phase: 1. Prepare*
 
 Use Raspberry Pi Imager with **Raspberry Pi OS Lite, Bookworm or later** — the 64-bit image for a
-Pi 3B/3B+/4B (or Pi 2B v1.2), the **32-bit** image for a Pi 2B v1.1 (BCM2836, 32-bit only).
+Pi 4B (or 3B/3B+, 2B v1.2), the **32-bit** image for a Pi 2B v1.1 (BCM2836, 32-bit only).
 In the OS customisation dialog: hostname `envlogger`, username **`logger`** (the guides, `deploy.sh`
 and `install.sh` assume this account) with a strong password, enable SSH with
 **password authentication**, leave Wi-Fi unconfigured.
@@ -386,10 +386,15 @@ ODR period relative to each other.
   visible in the web UI, verifiable with `python3 -m envlogger.audit <file> verify`).
 
 ## 7. Changelog (this release)
-## [0.10.2] - 2026-12-19
+## [0.11.0] - 2026-12-20
 ### Changed
-- `DEPLOYMENT_GUIDE.md` is now the complete bare-metal-to-running procedure for **both** the Pi and
-  the TFT43 panel: procedure map, Part 1 steps 11a–11c (key switch, panel power, SH-U09G serial
-  cable), new Part 6b (flash the panel from its SD slot, prove it alone, connect, verify versions),
-  Part 8 panel/key/sleep acceptance tests, panel troubleshooting rows, Part 11 re-flash on update.
-  Stale "future GPS HAT" wording removed from the deployment and build guides.
+- **MK2 hardware is the Raspberry Pi 4B.** The TFT43 front panel now wires **directly to the 4B's
+  UART4** (GPIO8 TXD pin 24 → RX2, GPIO9 RXD pin 21 ← TX2): `dtoverlay=uart4` under `[pi4]`, udev maps
+  the UART4 peripheral (`fe201800.serial`) to `/dev/envlogger-tft`, `envlogger.service` allows
+  `char-ttyAMA`. UART0 (pins 8/10) stays with the GPS HAT. The USB-to-TTL cable remains supported by
+  the same udev file as the 3B+/bench alternative; no config change between the two wirings.
+- `check_order.py` reserves GPIO8/9 and checks the uart4 overlay, udev mapping and DeviceAllow;
+  `verify.sh` reports what `/dev/envlogger-tft` resolves to and, on a Pi 4, that UART4 is present.
+- Wiring guide (§1 stack, §2 header map pins 21/24, §3.7 rewritten, bus table), build and deployment
+  guides (Pi 4B build, Imager device, heatsink set, step 11c, Part 6b/10 diagnostics), BOM (Pi 4B +
+  USB-C 3 A PSU, heatsink set, cable now optional), README, SOP/Quick-start headers, protocol doc.

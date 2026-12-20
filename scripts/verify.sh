@@ -12,7 +12,10 @@ chk "I2C 0x68 MPU6886" "grep -qi ' 68' <<<'$i2c'"
 ENV3="$(python3 -c "import tomllib;print(tomllib.load(open('/etc/envlogger/envlogger.toml','rb'))['env3']['enabled'])")"
 [ "$ENV3" = True ] && for a in "44 SHT30" "70 QMP6988"; do set -- $a; chk "I2C 0x$1 $2" "grep -qi ' $1' <<<'$i2c'"; done
 chk "1-Wire probe(s) present" "ls /sys/bus/w1/devices/ | grep -q '^28-'"
-chk "TFT43 adapter present (/dev/envlogger-tft)" "test -e /dev/envlogger-tft"
+chk "TFT43 serial present (/dev/envlogger-tft -> $(readlink /dev/envlogger-tft 2>/dev/null || echo missing))" "test -e /dev/envlogger-tft"
+if grep -q 'Raspberry Pi 4' /proc/device-tree/model 2>/dev/null; then
+  chk "Pi 4: UART4 enabled for the panel (fe201800.serial)" "test -d /sys/bus/platform/devices/fe201800.serial"
+fi
 chk "pyserial importable" "python3 -c 'import serial'"
 chk "DHT22 IIO device present" "grep -qs dht11 /sys/bus/iio/devices/iio:device*/name"
 chk "DHT22 reading (may need a retry)" "for i in 1 2 3; do cat /sys/bus/iio/devices/iio:device*/in_humidityrelative_input 2>/dev/null && break; sleep 2; done"
