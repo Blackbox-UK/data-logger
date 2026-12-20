@@ -202,8 +202,9 @@ Plugs onto the breakout's top pins; takes 3V3, 5V, I2C1 (0x42 GPS, 0x52 RTC — 
 PPS pin 12. Active 3 V antenna on the SMA. Its RV-3028 RTC is **not** used — the DS3231 is the system RTC.
 
 ### 3.9 Power
-Micro-USB 5 V, 2.5 A minimum, short thick lead; or a 5.1 V/3 A buck from vehicle supply to the same
-connector. The Pi's own power switch sits on the supply. The button is start/stop only (hold 3 s = clean shutdown).
+USB-C 5 V, 3 A (the Pi 4B's requirement; the panel adds ~250 mA), short thick lead; or a 5.1 V/3 A buck
+from the vehicle supply to the same connector. The Pi's own power switch sits on the supply. The button
+is start/stop only (hold 3 s = clean shutdown).
 
 ## 4. Bus and address summary
 | Bus | Pins | Devices |
