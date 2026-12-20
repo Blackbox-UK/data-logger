@@ -1,6 +1,6 @@
 # envlogger MK2 — Wiring Guide
 
-*Firmware 0.11.0 · generated 2026-12-20 19:37 UTC from `config/envlogger.toml`. Regenerated on every release;
+*Firmware 0.11.1 · generated 2026-12-20 19:47 UTC from `config/envlogger.toml`. Regenerated on every release;
 do not edit by hand. Pin numbers are the Pi's physical 40-pin header; GPIO numbers are BCM.*
 
 ## 1. The stack
@@ -53,6 +53,34 @@ MK2 loggers are **Pi 4B**; the panel link uses the 4B's second UART (GPIO8/9). A
 
 Spare GPIOs for future use: 5, 6, 7, 10, 11, 19, 20, 21, 26. (SPI0 and GPIO16/20/21 were freed when the OLED and encoder were dropped in 0.9.0.)
 
+## 2a. Wire colour schedule
+Two kinds of colour appear below: **as supplied** (a module's own lead — don't recut it) and
+**assigned** (the house scheme for everything wired on the bench; use these colours of 0.5 mm²
+or 22 AWG hook-up wire so the next person can read the loom without the guide). Where a supplied
+lead disagrees with the house scheme the supplied colour wins and is stated at the terminal.
+
+| Signal | Colour | Status | Used for |
+|---|---|---|---|
+| 5 V | **red** | assigned | IMU Grove (red, as supplied), TFT43 +5V |
+| 3V3 | **orange** | assigned | DS3231 VCC, DHT22 VCC, 1-Wire pull-up. (DS18B20's own 3V3 lead is red, as supplied) |
+| GND | **black** | assigned, matches every supplied lead | all returns |
+| I2C SDA (bit-banged RTC bus) | **blue** | assigned | DS3231 SDA → GPIO12 |
+| I2C SCL (bit-banged RTC bus) | **yellow** | assigned | DS3231 SCL → GPIO13 |
+| I2C1 SDA / SCL (IMU) | white / yellow | as supplied (Grove) | GPIO2 / GPIO3 |
+| 1-Wire data | yellow | as supplied (DS18B20) | GPIO4 |
+| DHT22 data | **yellow** | assigned (module leads vary) | GPIO27 |
+| UART4 TXD (Pi → panel) | **green** | assigned | GPIO8 pin 24 → TFT43 RX2 |
+| UART4 RXD (panel → Pi) | **white** | assigned | TFT43 TX2 → GPIO9 pin 21 |
+| USB-TTL cable (3B+ only) | green TXD · white RXD · black GND · red VCC · blue CTS · yellow RTS | as supplied (DSD TECH SH-U09G) | only green, white, black are used — same colours as the UART4 pair on purpose |
+| LED drive | **red / yellow / green / blue** | assigned — wire colour = LED colour | GPIO → 330 Ω → anode |
+| LED return | **black** | assigned | four cathodes → pin 20 |
+| Button pair | **grey** ×2 | assigned | GPIO17 / GND, polarity-free |
+| Lock-out key pair | **violet** ×2 | assigned | GPIO16 / GND, polarity-free |
+| GPS antenna | coax (SMA) | as supplied | HAT SMA |
+| Power in | USB-C lead | as supplied | 5 V 3 A supply |
+
+Heat-shrink a label at both ends of any lead longer than 300 mm (`TFT`, `RTC`, `KEY`, `BTN`, `LEDs`).
+
 ## 3. Module by module
 
 ### 3.1 DS18B20 waterproof probe (1-Wire)
@@ -61,15 +89,17 @@ Spare GPIOs for future use: 5, 6, 7, 10, 11, 19, 20, 21, 26. (SPI0 and GPIO16/20
 | red (VDD) | pin 1 (3V3) |
 | black (GND) | pin 6 |
 | yellow (DATA) | pin 7 (GPIO4) **and** 4.7 kΩ to 3V3 |
+
 Lead ≤ 3 m plain, longer if shielded. Any number of probes can share the pin; each has its own ROM id in `env.csv`.
 
 ### 3.2 DHT22 / AM2302 (kernel `dht11` driver)
 | Sensor pin | To |
 |---|---|
-| VCC (+) | pin 1 (3V3) |
-| DATA | pin 13 (GPIO27) — bare 4-pin sensor: add 10 kΩ DATA→3V3; 3-pin module: already fitted |
+| VCC (+) | pin 1 (3V3) · **orange** |
+| DATA | pin 13 (GPIO27) · **yellow** — bare 4-pin sensor: add 10 kΩ DATA→3V3; 3-pin module: already fitted |
 | NC (4-pin sensor only) | nothing |
-| GND (−) | pin 25 |
+| GND (−) | pin 25 · **black** |
+
 Lead ≤ 1 m. Mount **outside** the enclosure, shaded: inside it reads the Pi's heat.
 
 ### 3.3 MPU6886 IMU (M5Stack Grove, I2C 0x68 on bus 1)
@@ -79,32 +109,35 @@ Lead ≤ 1 m. Mount **outside** the enclosure, shaded: inside it reads the Pi's 
 | black | pin 14 (GND) |
 | white (SDA) | pin 3 (GPIO2) |
 | yellow (SCL) | pin 5 (GPIO3) |
+
 Lead ≤ 1 m. **The common fault is white/yellow swapped** — `sudo i2cdetect -y 1` must show `68`. Bolt or hard-tape the unit to the test article, not to the box.
 
 ### 3.4 DS3231 RTC module (ZS-042 type, I2C 0x68 — own bit-banged bus)
 | Module pin | To |
 |---|---|
-| VCC | pin 17 (**3V3**, not 5 V — its pull-ups must sit at 3.3 V) |
-| GND | pin 34 |
-| SDA | pin 32 (GPIO12) |
-| SCL | pin 33 (GPIO13) |
+| VCC | pin 17 (**3V3**, not 5 V — its pull-ups must sit at 3.3 V) · **orange** |
+| GND | pin 34 · **black** |
+| SDA | pin 32 (GPIO12) · **blue** |
+| SCL | pin 33 (GPIO13) · **yellow** |
 | SQW, 32K | nothing |
+
 It cannot share bus 1: the IMU is also 0x68. **Remove the charging diode before fitting a CR2032**
 (small SMD diode beside the 200 Ω resistor at the battery holder), or use a LIR2032 and leave it.
 Leave the A0–A2 EEPROM pads alone. Check: `ls /dev/i2c-*` then `sudo i2cdetect -y <that bus>` →
 `UU` at 0x68 (kernel owns the RTC) and `57` (EEPROM).
 
 ### 3.5 Push button (RUN / STOP)
-Momentary, normally open, **C + NO** terminals. One side pin 11 (GPIO17), other side pin 9 (GND).
+Momentary, normally open, **C + NO** terminals. One side pin 11 (GPIO17), other side pin 9 (GND), both **grey**.
 No resistor. Test: hold it and `pinctrl get 17` reads `lo`.
 
 ### 3.6 Status LEDs (panel order FAULT · CLOCK NOT SET · READY · LOGGING)
 | LED | GPIO (pin) | Wiring |
 |---|---|---|
-| red — FAULT | 22 (15) | GPIO → 330 Ω → anode; cathode → pin 20 |
-| yellow — CLOCK NOT SET | 23 (16) | same |
-| green — READY | 24 (18) | same |
-| blue — LOGGING | 25 (22) | same; 150 Ω if dim |
+| red — FAULT | 22 (15) | GPIO → 330 Ω → anode (red wire); cathode → pin 20 (black) |
+| yellow — CLOCK NOT SET | 23 (16) | same, yellow wire |
+| green — READY | 24 (18) | same, green wire |
+| blue — LOGGING | 25 (22) | same, blue wire; 150 Ω if dim |
+
 Long leg = anode. Active high.
 
 ### 3.7 Front panel — BigTreeTech TFT43 V3.0 touch screen (tft43-firmware)
@@ -122,10 +155,10 @@ Four wires, all to the breakout's terminals, no adapter:
 
 | TFT43 RS232 pin | Pi | Note |
 |---|---|---|
-| +5V | pin 4 (5 V) | panel draws ~250 mA with the backlight up |
-| GND | pin 39 | |
-| **RX2** | pin 24 (GPIO8, UART4 **TXD**) | Pi transmits → panel receives |
-| **TX2** | pin 21 (GPIO9, UART4 **RXD**) | panel transmits → Pi receives |
+| +5V | pin 4 (5 V) | **red** · panel draws ~250 mA with the backlight up |
+| GND | pin 39 | **black** |
+| **RX2** | pin 24 (GPIO8, UART4 **TXD**) | **green** · Pi transmits → panel receives |
+| **TX2** | pin 21 (GPIO9, UART4 **RXD**) | **white** · panel transmits → Pi receives |
 | RST | unconnected | |
 
 Keep the lead under 1 m and away from the IMU's I2C pair; twisted with its GND is good practice at
@@ -151,8 +184,8 @@ switch) stops shock and vibration operating the panel once the logger is set up 
 
 | Key switch terminal | To |
 |---|---|
-| one side | pin 36 (GPIO16, internal pull-up) |
-| other side | pin 34 (GND) |
+| one side | pin 36 (GPIO16, internal pull-up) · **violet** |
+| other side | pin 34 (GND) · **violet** |
 
 Key turned to **LOCK closes the contacts = LOCKED**: the panel counts down 10 s and goes fully dark;
 touch and encoder only wake it for a 10 s look and do nothing else, the daemon refuses START/STOP/SHUTDOWN from the panel, and a padlock shows in the panel

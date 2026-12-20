@@ -1,6 +1,6 @@
 # Environmental Data Logger — Build Guide
 
-**Firmware version 0.11.0** · generated 2026-12-20 19:37 UTC from repository state.
+**Firmware version 0.11.1** · generated 2026-12-20 19:47 UTC from repository state.
 This document is regenerated on every release by `tools/release.sh`; do not edit by hand.
 Ordering of install steps and service start-up was verified by `tools/check_order.py`
 (OK; install order: install_packages -> create_users -> install_app -> boot_config -> time_services -> usb_automount -> sudoers -> web -> systemd_enable -> network_static -> firewall; service order: envlogger-gpsconf.service -> envlogger-usb.service -> envlogger.service -> envlogger-web.service).
@@ -386,15 +386,11 @@ ODR period relative to each other.
   visible in the web UI, verifiable with `python3 -m envlogger.audit <file> verify`).
 
 ## 7. Changelog (this release)
-## [0.11.0] - 2026-12-20
-### Changed
-- **MK2 hardware is the Raspberry Pi 4B.** The TFT43 front panel now wires **directly to the 4B's
-  UART4** (GPIO8 TXD pin 24 → RX2, GPIO9 RXD pin 21 ← TX2): `dtoverlay=uart4` under `[pi4]`, udev maps
-  the UART4 peripheral (`fe201800.serial`) to `/dev/envlogger-tft`, `envlogger.service` allows
-  `char-ttyAMA`. UART0 (pins 8/10) stays with the GPS HAT. The USB-to-TTL cable remains supported by
-  the same udev file as the 3B+/bench alternative; no config change between the two wirings.
-- `check_order.py` reserves GPIO8/9 and checks the uart4 overlay, udev mapping and DeviceAllow;
-  `verify.sh` reports what `/dev/envlogger-tft` resolves to and, on a Pi 4, that UART4 is present.
-- Wiring guide (§1 stack, §2 header map pins 21/24, §3.7 rewritten, bus table), build and deployment
-  guides (Pi 4B build, Imager device, heatsink set, step 11c, Part 6b/10 diagnostics), BOM (Pi 4B +
-  USB-C 3 A PSU, heatsink set, cable now optional), README, SOP/Quick-start headers, protocol doc.
+## [0.11.1] - 2026-12-20
+### Added
+- Wiring guide §2a **wire colour schedule**: supplied lead colours recorded (DS18B20, Grove IMU,
+  SH-U09G) and a house scheme assigned for everything else (5 V red, 3V3 orange, GND black, RTC
+  SDA blue / SCL yellow, UART4 TXD green / RXD white, LED wires = LED colour, button grey pair,
+  key violet pair); colours repeated in every module table. §3.9 power is now USB-C 5 V 3 A.
+- `tools/export_pdf.py`: Markdown → A4 PDF (wkhtmltopdf) with colour swatches; `docs/pdf/` is
+  ignored by git — the PDF is a print artefact, the Markdown remains the source.

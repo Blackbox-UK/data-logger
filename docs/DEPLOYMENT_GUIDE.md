@@ -1,6 +1,6 @@
 # envlogger — Step-by-Step Deployment Guide (Pi + TFT43 front panel)
 
-**Release 0.11.0** · generated 2026-12-20 19:37 UTC. Companion to `BUILD_GUIDE.md` (design,
+**Release 0.11.1** · generated 2026-12-20 19:47 UTC. Companion to `BUILD_GUIDE.md` (design,
 pin-out, BOM, LED codes) and `WIRING_GUIDE.md`. This document is the *procedure*, from a blank
 microSD card and an unflashed panel to a unit that has logged its first session: follow it top
 to bottom on a bench with the laptop next to the Pi. Every script and configuration file it uses
@@ -38,7 +38,7 @@ with WinSCP) for the command line. Linux/macOS users can use `scp`/`ssh` and the
 strong one — it is the only thing protecting the shell — and record it in your unit log.
 
 **Files to have in a folder on the laptop** (e.g. `Documents\envlogger\`)
-- `envlogger-0.11.0.tar.gz` — the release tarball. Transfer it **as one file**; do not unpack it
+- `envlogger-0.11.1.tar.gz` — the release tarball. Transfer it **as one file**; do not unpack it
   on Windows (that loses Linux permissions and can change line endings).
 - This guide.
 
@@ -49,7 +49,7 @@ LEDs R/Y/G/B (GPIO22–25) · DS3231 RTC (GPIO12/13) · lock-out key
 (GPIO16) · **BigTreeTech TFT43 V3.0 touch front panel** on the Pi 4's UART4 (GPIO8/9, `/dev/envlogger-tft`) ·
 Uputronics GPS/RTC HAT (UART0 pins 8/10, PPS GPIO18).
 
-**Panel firmware**: `BIGTREE_TFT43_V3.0.envlogger-0.11.0.bin` — built by GitHub Actions for
+**Panel firmware**: `BIGTREE_TFT43_V3.0.envlogger-0.11.1.bin` — built by GitHub Actions for
 every release (*Actions → TFT43 front-panel firmware → artifact*), or `make` in `tft43-firmware/`.
 **The panel and the Pi must run the same release number**; the panel's SYSTEM screen shows both.
 
@@ -156,12 +156,12 @@ On the laptop, open **Raspberry Pi Imager**.
 ## Part 4 — Install the software
 
 1. **Transfer the tarball with WinSCP**: in the right-hand pane you are in `/home/logger`. Drag
-   `envlogger-0.11.0.tar.gz` from the left pane (laptop) to the right pane. Transfer mode must be
+   `envlogger-0.11.1.tar.gz` from the left pane (laptop) to the right pane. Transfer mode must be
    *Binary* (WinSCP shows it in the transfer dialog). Wait for it to finish (~120 kB, instant).
 2. **Unpack and install** in the PuTTY window:
    ```
    pi$ sudo mkdir -p /opt/envlogger
-   pi$ sudo tar xzf ~/envlogger-0.11.0.tar.gz --strip-components=1 -C /opt/envlogger
+   pi$ sudo tar xzf ~/envlogger-0.11.1.tar.gz --strip-components=1 -C /opt/envlogger
    pi$ cd /opt/envlogger && sudo ./scripts/install.sh
    ```
    The installer prints a banner naming the wired interface and warning that the address becomes
@@ -186,10 +186,10 @@ On the laptop, open **Raspberry Pi Imager**.
 | 11 | `firewall` — Firewall, sysctl hardening, SSH settings | silent; `sshd -t` and `nft -c` validate the files; then the *Install complete* box |
 
 
-Linux/macOS alternative: `./scripts/deploy.sh envlogger.local envlogger-0.11.0.tar.gz` does
+Linux/macOS alternative: `./scripts/deploy.sh envlogger.local envlogger-0.11.1.tar.gz` does
 steps 1–2 in one go over `scp`/`ssh`.
 
-→ ends with a boxed **Install complete (v0.11.0). Now: sudo reboot** message. If you do not see it,
+→ ends with a boxed **Install complete (v0.11.1). Now: sudo reboot** message. If you do not see it,
 read `/var/log/envlogger/install.log` — the last lines say which step failed and why.
 
 **Important:** from the next reboot the Pi has the fixed address **192.168.7.1** and no
@@ -240,8 +240,8 @@ USB line. Record the stick serial in `docs/DEPLOYMENT_LOG.md`.
 The panel runs envlogger's own firmware; it is flashed from its **own microSD slot**, not from the Pi.
 Do this **before** connecting the serial cable, so the first thing you see proves the panel alone.
 
-1. **Get the file**: `BIGTREE_TFT43_V3.0.envlogger-0.11.0.bin` for *this* release
-   (GitHub → *Actions* → the *TFT43 front-panel firmware* run for tag `v0.11.0` → artifact; or build it
+1. **Get the file**: `BIGTREE_TFT43_V3.0.envlogger-0.11.1.bin` for *this* release
+   (GitHub → *Actions* → the *TFT43 front-panel firmware* run for tag `v0.11.1` → artifact; or build it
    with `make` in `tft43-firmware/`). The version in the filename must equal the Pi's `VERSION`.
 2. **Card**: format a microSD (≤ 32 GB) as **FAT32**, copy the `.bin` to the **root** of the card,
    nothing else. **Don't rename it** — the panel's bootloader only takes names starting
@@ -266,7 +266,7 @@ Do this **before** connecting the serial cable, so the first thing you see prove
    list the FTDI/CP210x/CH340 device; if it lists but no symlink, add its `idVendor:idProduct` to
    `99-envlogger-usb.rules`. The web **Faults** page shows **E55 DISPLAY LINK DOWN** while the Pi
    cannot hear the panel; it clears within 10 s of the link coming up.
-7. **Check**: SYSTEM tab → `logger v0.11.0`, `panel fw v0.11.0`, `proto 1 ►`. Tap through all nine
+7. **Check**: SYSTEM tab → `logger v0.11.1`, `panel fw v0.11.1`, `proto 1 ►`. Tap through all nine
    tabs; each should populate within a second. `verify.sh` now passes *TFT43 adapter present* and
    *TFT43 link up*.
 8. **Panel does not come back after sleep / LOCK** (screen stays black on touch or UNLOCK): the LEDs and
@@ -419,7 +419,7 @@ manual steps.
 
 ---
 
-## Appendix A — Every script and configuration file (v0.11.0)
+## Appendix A — Every script and configuration file (v0.11.1)
 
 
 ### `scripts/install.sh`

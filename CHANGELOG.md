@@ -8,6 +8,15 @@ Operational change log (deployments, firmware versions, settings used, sticks) b
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-12-20
+### Added
+- Wiring guide §2a **wire colour schedule**: supplied lead colours recorded (DS18B20, Grove IMU,
+  SH-U09G) and a house scheme assigned for everything else (5 V red, 3V3 orange, GND black, RTC
+  SDA blue / SCL yellow, UART4 TXD green / RXD white, LED wires = LED colour, button grey pair,
+  key violet pair); colours repeated in every module table. §3.9 power is now USB-C 5 V 3 A.
+- `tools/export_pdf.py`: Markdown → A4 PDF (wkhtmltopdf) with colour swatches; `docs/pdf/` is
+  ignored by git — the PDF is a print artefact, the Markdown remains the source.
+
 ## [0.11.0] - 2026-12-20
 ### Changed
 - **MK2 hardware is the Raspberry Pi 4B.** The TFT43 front panel now wires **directly to the 4B's
