@@ -16,18 +16,22 @@ VERSION = open(os.path.join(ROOT, "VERSION")).read().strip()
 SWATCH = {"red": "#d62828", "orange": "#f77f00", "black": "#111", "blue": "#1d4ed8", "yellow": "#eab308",
           "green": "#15803d", "white": "#f8f8f8", "grey": "#808080", "violet": "#7c3aed"}
 CSS = """
-@page { size: A4; margin: 16mm 14mm 18mm 14mm; }
-body { font-family: "DejaVu Sans", Arial, sans-serif; font-size: 9.4pt; line-height: 1.35; color: #111; }
-h1 { font-size: 18pt; margin: 0 0 4pt; }
-h2 { font-size: 13pt; margin: 16pt 0 6pt; border-bottom: 1.5px solid #333; padding-bottom: 2pt; page-break-after: avoid; }
-h3 { font-size: 11pt; margin: 12pt 0 4pt; page-break-after: avoid; }
-table { border-collapse: collapse; width: 100%; margin: 4pt 0 8pt; page-break-inside: avoid; font-size: 8.8pt; }
-th, td { border: 1px solid #999; padding: 2.5pt 5pt; vertical-align: top; text-align: left; }
-th { background: #e8e8e8; }  tr:nth-child(even) td { background: #f7f7f7; }
-code { font-family: "DejaVu Sans Mono", monospace; font-size: 8.4pt; background: #f0f0f0; padding: 0 2pt; }
-pre { font-family: "DejaVu Sans Mono", monospace; font-size: 8.2pt; background: #f4f4f4; border: 1px solid #ccc; padding: 6pt; white-space: pre; page-break-inside: avoid; }
-.sw { display: inline-block; width: 9pt; height: 9pt; border: 1px solid #555; vertical-align: -1pt; margin-right: 3pt; border-radius: 2pt; }
-.hdr { color: #555; font-size: 8.5pt; margin-bottom: 10pt; }
+/* Bench print: read at arm's length with a soldering iron in the other hand, so 12 pt body,
+   11 pt tables, wider line spacing, and tables may break across pages rather than shrink. */
+@page { size: A4; margin: 14mm 12mm 16mm 12mm; }
+body { font-family: "DejaVu Sans", Arial, sans-serif; font-size: 12pt; line-height: 1.4; color: #111; }
+h1 { font-size: 22pt; margin: 0 0 6pt; }
+h2 { font-size: 16pt; margin: 18pt 0 8pt; border-bottom: 2px solid #333; padding-bottom: 3pt; page-break-after: avoid; }
+h3 { font-size: 13.5pt; margin: 14pt 0 6pt; page-break-after: avoid; }
+table { border-collapse: collapse; width: 100%; margin: 6pt 0 10pt; font-size: 11pt; }
+thead { display: table-header-group; }  tr { page-break-inside: avoid; }
+th, td { border: 1px solid #888; padding: 4pt 6pt; vertical-align: top; text-align: left; }
+th { background: #e4e4e4; }  tr:nth-child(even) td { background: #f6f6f6; }
+code { font-family: "DejaVu Sans Mono", monospace; font-size: 10.5pt; background: #f0f0f0; padding: 0 2pt; }
+pre { font-family: "DejaVu Sans Mono", monospace; font-size: 10pt; background: #f4f4f4; border: 1px solid #ccc; padding: 8pt; white-space: pre; page-break-inside: avoid; }
+.nw { white-space: nowrap; }
+.sw { display: inline-block; width: 12pt; height: 12pt; border: 1px solid #555; vertical-align: -2pt; margin-right: 4pt; border-radius: 2pt; }
+.hdr { color: #555; font-size: 10pt; margin-bottom: 12pt; }
 """
 
 
@@ -36,6 +40,8 @@ def export(md_path):
     html = markdown.markdown(md, extensions=["tables", "fenced_code", "sane_lists"])
     html = re.sub(r"<strong>(" + "|".join(SWATCH) + r")</strong>",
                   lambda m: f'<span class="sw" style="background:{SWATCH[m.group(1)]}"></span><strong>{m.group(1)}</strong>', html)
+    # short cells never wrap (pin numbers, "ground", "assigned"); long ones wrap normally
+    html = re.sub(r"<td>([^<]{1,20})</td>", r'<td class="nw">\1</td>', html)
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     rel = os.path.relpath(md_path, ROOT)
     doc = (f'<!doctype html><html><head><meta charset="utf-8"><style>{CSS}</style></head><body>'
